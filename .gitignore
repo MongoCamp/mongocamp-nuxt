@@ -61,3 +61,8 @@ Network Trash Folder
 Temporary Items
 .apdisk
 coverage-contract
+
+# AI tooling
+.claude
+.codegraph
+.mcp.json
