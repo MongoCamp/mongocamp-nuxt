@@ -1,3 +1,4 @@
+import type { MongocampHooks } from '@sfxcode/mongocamp-server-core'
 import { buckets as bucketsFeature, collections, metrics, migrations as migrationsFeature, requestLogging, seeds as seedsFeature } from '@sfxcode/mongocamp-server-core'
 import { declarations } from '#mongocamp/collections'
 import { migrations } from '#mongocamp/migrations'
@@ -7,6 +8,12 @@ import { definePlugin } from 'nitro'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import type { EmbeddedServerConfig } from './core'
 import { closeMongocampCore, markMongocampCoreShuttingDown } from './core'
+
+// the hooks of the embedded server, also where the module's type template is not loaded (an app that only type-checks this plugin)
+declare module 'nitro/types' {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type -- module augmentation: the interface merges with the one of Nitro
+  interface NitroRuntimeHooks extends MongocampHooks {}
+}
 
 /**
  * The Nitro plugin of the embedded server: switches on the features of the module options (`server.requestLogging`, `server.metrics`) and
