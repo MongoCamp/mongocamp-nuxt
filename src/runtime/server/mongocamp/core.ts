@@ -44,6 +44,17 @@ export function useMongocampCore(settings: EmbeddedServerConfig | undefined = us
   return server
 }
 
+/**
+ * Nitro's `shutdown` hook runs when the server starts closing, before the HTTP drain: the readiness answers 503 from now on, so a
+ * load balancer stops sending traffic while running requests finish. The database closes later, with the `close` hook.
+ */
+export async function markMongocampCoreShuttingDown(): Promise<void> {
+  const current = await server?.catch(() => undefined)
+  if (current) {
+    current.context.lifecycle.shuttingDown = true
+  }
+}
+
 /** Closes the server (database, scheduler, timers) when Nitro stops. */
 export async function closeMongocampCore(): Promise<void> {
   const current = server

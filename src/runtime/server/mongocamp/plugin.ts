@@ -6,7 +6,7 @@ import { buckets } from '#mongocamp/buckets'
 import { definePlugin } from 'nitro'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import type { EmbeddedServerConfig } from './core'
-import { closeMongocampCore } from './core'
+import { closeMongocampCore, markMongocampCoreShuttingDown } from './core'
 
 /**
  * The Nitro plugin of the embedded server: switches on the features of the module options (`server.requestLogging`, `server.metrics`) and
@@ -42,6 +42,9 @@ export default definePlugin((nitroApp) => {
     if (seeds.length > 0) {
       await server.use(seedsFeature(seeds.map(({ source, definition }) => ({ ...definition, source }))))
     }
+  })
+  nitroApp.hooks?.hook('shutdown', async () => {
+    await markMongocampCoreShuttingDown()
   })
   nitroApp.hooks?.hook('close', async () => {
     await closeMongocampCore()
