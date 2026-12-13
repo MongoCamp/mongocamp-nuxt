@@ -1,6 +1,26 @@
 # Changelog
 
 
+## v3.3.0
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.2.1...v3.3.0)
+
+### 🚀 Enhancements
+
+- **server:** Mark readiness as shutting down on nitro shutdown hook ([217134b](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/217134b))
+
+### 📖 Documentation
+
+- Add CLAUDE.md for project memory and brain guidelines ([c435f7b](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/c435f7b))
+
+### 🏡 Chore
+
+- Ignore .claude, .codegraph and .mcp.json ([5144ded](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5144ded))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.2.1
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.2.0...v3.2.1)
