@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v3.3.1
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.3.0...v3.3.1)
+
+### 🩹 Fixes
+
+- **server:** Type the mongocamp hooks in the nitro plugin itself ([8c2d7b1](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/8c2d7b1))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.3.0
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.2.1...v3.3.0)
