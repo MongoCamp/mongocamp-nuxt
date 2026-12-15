@@ -11,7 +11,14 @@ import type { UserInformation } from './model'
  * Every instance holds the tokens it issued in memory. With `AUTH_CACHE_DB` (default) the tokens are also stored in the collection
  * `<AUTH_PREFIX>token_cache` as `{ token: sha256(token), userId, validTo }`, so other instances (and restarts) know them; the memory copy
  * then lives 5 minutes. Without `AUTH_CACHE_DB` the memory copy lives `AUTH_EXPIRING_DURATION`.
+ *
+ * Security review: a logout, a password change or a disabled user deletes the entries of the database, but another instance would go on
+ * accepting the token from its memory copy for those 5 minutes. A memory copy is checked against the database again when it is older than
+ * `RevalidateMs`, so a revocation reaches every instance within that time (one query per token and period).
  */
+
+/** How long a memory copy is trusted before the database is asked again (with `AUTH_CACHE_DB`). */
+export const RevalidateMs = 15_000
 
 export const TokenCacheKeys = { token: 'token', validTo: 'validTo', userId: 'userId', sessionId: 'sessionId' } as const
 
@@ -28,6 +35,8 @@ function tokenFilter(token: string) {
 interface MemoryEntry {
   user: UserInformation
   expiresAt: number
+  /** When the entry was read from or written to the database last (the revalidation of `RevalidateMs`). */
+  checkedAt: number
   /** The session of the token (3.0.0, `AUTH_SESSIONS`). */
   sessionId?: string
 }
@@ -67,7 +76,7 @@ export class TokenCache {
     }
   }
 
-  private memoryGet(token: string): UserInformation | undefined {
+  private memoryEntry(token: string): MemoryEntry | undefined {
     const entry = this.memory.get(token)
     if (!entry) {
       return undefined
@@ -76,12 +85,12 @@ export class TokenCache {
       this.memory.delete(token)
       return undefined
     }
-    return entry.user
+    return entry
   }
 
   /** The session of a token stays when its user is replaced (`refreshUserTokens`). */
   private memoryPut(token: string, user: UserInformation, sessionId: string | undefined = this.memory.get(token)?.sessionId): void {
-    this.memory.set(token, { user, expiresAt: this.now() + this.memoryDuration, ...(sessionId !== undefined ? { sessionId } : {}) })
+    this.memory.set(token, { user, expiresAt: this.now() + this.memoryDuration, checkedAt: this.now(), ...(sessionId !== undefined ? { sessionId } : {}) })
   }
 
   private evictExpired(): void {
@@ -98,9 +107,12 @@ export class TokenCache {
     if (await this.isSuperseded(token)) {
       return undefined
     }
-    const cached = this.memoryGet(token)
-    if (cached || !this.useDatabase) {
-      return cached
+    const cached = this.memoryEntry(token)
+    if (!this.useDatabase) {
+      return cached?.user
+    }
+    if (cached !== undefined) {
+      return this.now() - cached.checkedAt < RevalidateMs ? cached.user : this.revalidate(token, cached)
     }
     const entry = await this.collection.findOne(tokenFilter(token))
     if (!entry) {
@@ -116,6 +128,26 @@ export class TokenCache {
       this.memoryPut(token, user, typeof entry[TokenCacheKeys.sessionId] === 'string' ? entry[TokenCacheKeys.sessionId] as string : undefined)
     }
     return user
+  }
+
+  /** A memory copy older than `RevalidateMs`: still in the database and not expired, else it was revoked (by another instance) or ended. */
+  private async revalidate(token: string, cached: MemoryEntry): Promise<UserInformation | undefined> {
+    let entry
+    try {
+      entry = await this.collection.findOne(tokenFilter(token))
+    }
+    catch {
+      // the database is not reachable: the memory copy goes on (it is asked again with the next request)
+      return cached.user
+    }
+    const validTo = entry !== null && entry[TokenCacheKeys.validTo] instanceof Date ? (entry[TokenCacheKeys.validTo] as Date).getTime() : 0
+    if (entry === null || validTo <= this.now()) {
+      this.memory.delete(token)
+      this.superseded.delete(token)
+      return undefined
+    }
+    cached.checkedAt = this.now()
+    return cached.user
   }
 
   private async isSuperseded(token: string): Promise<boolean> {
@@ -198,7 +230,7 @@ export class TokenCache {
 
   /** 3.0.0: the session of a valid token (`AUTH_SESSIONS`), undefined for a token without one. */
   async sessionOf(token: string): Promise<string | undefined> {
-    const cached = this.memory.get(token)
+    const cached = this.memoryEntry(token)
     if (cached !== undefined) {
       return cached.sessionId
     }
