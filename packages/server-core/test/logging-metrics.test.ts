@@ -16,10 +16,12 @@ describe('operations of the OpenAPI spec', () => {
     expect(controllerName('admin users')).toBe('AdminUsers')
   })
 
-  it('takes the address of the client from the proxy headers', () => {
-    expect(remoteAddressOf(new Request('http://x/', { headers: { 'x-forwarded-for': '10.0.0.1, 10.0.0.2' } }))).toBe('10.0.0.1')
-    expect(remoteAddressOf(new Request('http://x/', { headers: { 'x-real-ip': '10.0.0.3' } }))).toBe('10.0.0.3')
-    expect(remoteAddressOf(new Request('http://x/'))).toBe('NOT_SET')
+  it('uses the forwarded address only from a trusted proxy', () => {
+    const request = (ip?: string) => Object.assign(new Request('http://x/', { headers: { 'x-forwarded-for': '10.0.0.1, 10.0.0.2', 'x-real-ip': '10.0.0.3' } }), { ip })
+    expect(remoteAddressOf(request('192.168.0.9'))).toBe('192.168.0.9')
+    expect(remoteAddressOf(request('192.168.0.9'), ['192.168.0.1'])).toBe('192.168.0.9')
+    expect(remoteAddressOf(request('192.168.0.1'), ['192.168.0.1'])).toBe('10.0.0.2')
+    expect(remoteAddressOf(new Request('http://x/', { headers: { 'x-forwarded-for': '10.0.0.1' } }))).toBe('NOT_SET')
   })
 })
 

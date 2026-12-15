@@ -42,6 +42,16 @@ describe('cursor paging', () => {
     expect(decodeCursor(encodeCursor(sort, { _id: 1 }), sort)).toEqual([null, new Int32(1)])
   })
 
+  it('refuses operator objects in token values', () => {
+    const sort = cursorSort({ a: 1 })
+    const forge = (v: unknown[]) => Buffer.from(JSON.stringify({ s: sort, v })).toString('base64url')
+    expectDecodeFailure(() => decodeCursor(forge([{ $in: ['x'] }, { $numberInt: '1' }]), sort))
+    expectDecodeFailure(() => decodeCursor(forge([{ $regex: '.*' }, { $numberInt: '1' }]), sort))
+    expectDecodeFailure(() => decodeCursor(forge([{ x: [{ $ne: null }] }, { $numberInt: '1' }]), sort))
+    expect(decodeCursor(forge(['text', { $numberInt: '1' }]), sort)[0]).toBe('text')
+    expect(decodeCursor(forge([true, null]), sort)).toEqual([true, null])
+  })
+
   it('refuses a token that is broken or belongs to another sort', () => {
     const token = encodeCursor(cursorSort({ a: 1 }), { _id: 1, a: 2 })
     expectDecodeFailure(() => decodeCursor('not a token', cursorSort({ a: 1 })))
