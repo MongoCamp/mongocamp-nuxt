@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import type { ExpandedFile, InferBucketMetadata, ServerExpanded } from '../src'
 import { buckets, defineMongocampBucket, defineMongocampCollection, variantStats } from '../src'
+import { uploadFileWithInfo } from '../src/gridfs/files'
 import { acceptedMimeType, sniffMimeType } from '../src/gridfs/sniff'
 import type { TestClient, TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
@@ -102,6 +103,30 @@ describe.runIf(await reachable())('declared buckets', () => {
     expect(invalid.status).toBe(400)
     expect(await server.core.context.database.db().collection('avatars.files').countDocuments()).toBe(0)
     expect((await upload(ann, 'docs', new TextEncoder().encode('a,b\n1,2\n'), 'list.csv')).status).toBe(200)
+  })
+
+  it('leaves no chunks and no files document behind when an upload breaks mid-way', async () => {
+    const db = server.core.context.database.db()
+    const boundary = 'xboundary'
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.bin"\r\nContent-Type: application/octet-stream\r\n\r\n`))
+        controller.enqueue(new Uint8Array(600_000).fill(7))
+      },
+      async pull(controller) {
+        // the client disconnects only after the first chunks are stored, so that there is something to clean up
+        for (let i = 0; i < 100 && (await db.collection('broken.chunks').countDocuments()) === 0; i++) {
+          await new Promise(resolve => setTimeout(resolve, 20))
+        }
+        controller.error(new Error('client disconnected'))
+      },
+    })
+    const request = new Request('http://localhost/upload', { method: 'PUT', headers: { 'content-type': `multipart/form-data; boundary=${boundary}` }, body, duplex: 'half' } as RequestInit)
+    await expect(uploadFileWithInfo({ db, name: 'broken' }, request, undefined)).rejects.toThrow()
+    await new Promise(resolve => setTimeout(resolve, 200))
+    expect(await db.collection('broken.chunks').countDocuments()).toBe(0)
+    expect(await db.collection('broken.files').countDocuments()).toBe(0)
   })
 
   it('keeps the files of their owner and leaves undeclared buckets as they are', async () => {

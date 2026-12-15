@@ -161,6 +161,8 @@ export async function uploadFileWithInfo(bucket: Bucket, request: Request, fileN
   const id = new ObjectId()
   let metadataText: string | undefined
   let uploaded: Promise<void> | undefined
+  let target: ReturnType<GridFSBucket['openUploadStream']> | undefined
+  let tap: Transform | undefined
   let metadataWithUpload = false
   let fileName = 'file'
   const head: Buffer[] = []
@@ -183,7 +185,7 @@ export async function uploadFileWithInfo(bucket: Bucket, request: Request, fileN
       truncated = true
     })
     // 2.11.0: the first bytes for the type of the content (declared buckets)
-    const tap = new Transform({
+    tap = new Transform({
       transform(chunk: Buffer, _encoding, callback) {
         if (headLength < SniffBytes) {
           head.push(chunk.subarray(0, SniffBytes - headLength))
@@ -192,22 +194,40 @@ export async function uploadFileWithInfo(bucket: Bucket, request: Request, fileN
         callback(null, chunk)
       },
     })
-    const target = gridFsBucket(bucket).openUploadStream(fileName, { id, metadata: uploadMetadata(metadataText) })
+    target = gridFsBucket(bucket).openUploadStream(fileName, { id, metadata: uploadMetadata(metadataText) })
     uploaded = pipeline(stream, tap, target)
     // a failed upload must not end as an unhandled rejection before the request is read completely
     uploaded.catch(() => undefined)
   })
 
+  // 3.x: a failed upload leaves chunks without a files document: stop the stream, wait for it and delete them by id
+  const discard = async (): Promise<void> => {
+    if (!uploaded) {
+      return
+    }
+    tap?.destroy()
+    target?.destroy()
+    await uploaded.catch(() => undefined)
+    await target?.abort().catch(() => undefined)
+    await deleteFile(bucket, id).catch(() => undefined)
+  }
   try {
     await pipeline(Readable.fromWeb(request.body as import('node:stream/web').ReadableStream), parser)
   }
   catch (error) {
+    await discard()
     throw MongocampError.decodeFailure('body', error instanceof Error ? error.message : String(error))
   }
   if (!uploaded) {
     throw MongocampError.decodeFailure('body', 'the part file is missing')
   }
-  await uploaded
+  try {
+    await uploaded
+  }
+  catch (error) {
+    await discard()
+    throw error
+  }
   if (truncated) {
     await deleteFile(bucket, id)
     throw new MongocampError(`the file is greater than ${limitName}`, 413, ErrorCodes.uploadTooLarge)

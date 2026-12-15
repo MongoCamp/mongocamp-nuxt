@@ -134,4 +134,35 @@ describe.runIf(await reachable())('job queue', () => {
     expect(attempts).toEqual([2])
     stop()
   })
+
+  it('does not mark a job done or publish queue:done after its lease was taken over', async () => {
+    const done: string[] = []
+    one.core.events.on('queue:done', ({ job }) => {
+      done.push(job.name)
+    })
+    const { id } = await one.core.enqueue('stolen', null)
+    const stop = one.core.queue.handle('stolen', async () => {
+      await one.core.queue.collection.updateOne({ _id: new ObjectId(id) }, { $set: { lockedBy: 'other' } })
+    })
+    const job = await one.core.queue.claim()
+    expect(job?.name).toBe('stolen')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (one.core.queue as any).run(job)
+    stop()
+    expect(done).not.toContain('stolen')
+    expect(await one.core.queue.collection.findOne({ _id: new ObjectId(id) })).toMatchObject({ state: 'running', lockedBy: 'other' })
+  })
+
+  it('releases a job without using an attempt when its handler is gone before it runs', async () => {
+    const { id } = await one.core.enqueue('vanishing', null)
+    const stop = one.core.queue.handle('vanishing', () => undefined)
+    const job = await one.core.queue.claim()
+    expect(job).toMatchObject({ name: 'vanishing', attempts: 1 })
+    stop()
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await (one.core.queue as any).run(job)
+    const stored = await one.core.queue.collection.findOne({ _id: new ObjectId(id) })
+    expect(stored).toMatchObject({ state: 'pending', attempts: 0 })
+    expect(stored?.lockedBy).toBeUndefined()
+  })
 })
