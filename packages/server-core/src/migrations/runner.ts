@@ -5,7 +5,7 @@ import { createServerCollection } from '../documents/server-collection'
 import type { DocumentService } from '../documents/service'
 import { inTransaction } from '../documents/transaction'
 import { MongocampError } from '../http/errors'
-import type { LockOptions } from '../system/lock'
+import type { HeldLock, LockOptions } from '../system/lock'
 import { tryLock } from '../system/lock'
 import type { MigrationContext, MigrationDefinition, ResolvedMigration } from './definition'
 import { resolveMigrations } from './definition'
@@ -111,13 +111,13 @@ export class MigrationRunner {
   }
 
   /** Holds the lock while `body` runs; waits for another instance that holds it. */
-  private async locked<T>(body: () => Promise<T>): Promise<T> {
+  private async locked<T>(body: (lock: HeldLock) => Promise<T>): Promise<T> {
     const waitUntil = Date.now() + (this.options.waitMs ?? 600_000)
     for (;;) {
-      const lock = await tryLock(this.context.database, MigrationsLock, this.options)
+      const lock = await tryLock(this.context.database, MigrationsLock, { warn: message => this.context.logger.warn(message), ...this.options })
       if (lock !== undefined) {
         try {
-          return await body()
+          return await body(lock)
         }
         finally {
           await lock.release()
@@ -157,7 +157,7 @@ export class MigrationRunner {
 
   /** Applies the pending migrations (up to `to`, inclusive); answers the ids that ran. A failure is recorded and thrown. */
   async up(options: { to?: string } = {}): Promise<string[]> {
-    return this.locked(async () => {
+    return this.locked(async (lock) => {
       const applied: string[] = []
       const statuses = await this.status()
       for (const status of statuses.filter(entry => entry.state === 'changed')) {
@@ -166,6 +166,10 @@ export class MigrationRunner {
       for (const migration of await this.pending()) {
         if (options.to !== undefined && migration.id > options.to) {
           break
+        }
+        // security review: a lost lock (the heartbeat could not renew it) may mean another instance runs the migrations now
+        if (lock.lost) {
+          throw new Error(`the lock ${MigrationsLock} was lost; stopped before the migration ${migration.id}`)
         }
         const startedAt = new Date()
         const base = { checksum: checksumOf(migration), startedAt, ...(migration.description !== undefined ? { description: migration.description } : {}) }

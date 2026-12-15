@@ -164,7 +164,7 @@ export async function runBackup(context: MongocampContext, options: { collection
     }
     context.logger.info(`[mongocamp] backup ${id}: ${collections.map(entry => `${entry.name} ${entry.count}`).join(', ')}`)
     return manifest
-  }, { leaseMs: 120_000 })
+  }, { leaseMs: 120_000, warn: message => context.logger.warn(message) })
   if (done === undefined) {
     context.logger.warn('[mongocamp] a backup is running in another instance (lock backup), skipped')
   }
