@@ -66,3 +66,6 @@ coverage-contract
 .claude
 .codegraph
 .mcp.json
+
+# Vitest reports
+.vitest
