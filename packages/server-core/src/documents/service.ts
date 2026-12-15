@@ -394,7 +394,13 @@ export class DocumentService {
   private async expandFiles(user: AuthorizedUser, bucketName: string, ids: unknown[]): Promise<Array<{ id: unknown, info: Document }>> {
     const bucket = bucketOf(this.context.database, bucketName)
     const declared = this.context.buckets.resolve(this.context, bucketName)
-    const scope = await fileScope(declared, user, bucketName, 'read').catch(() => undefined)
+    // only a refusal (403/404) means no references; a database error must surface
+    const scope = await fileScope(declared, user, bucketName, 'read').catch((error: unknown) => {
+      if (error instanceof MongocampError && (error.status === 403 || error.status === 404)) {
+        return undefined
+      }
+      throw error
+    })
     if (scope === undefined) {
       return []
     }

@@ -301,11 +301,18 @@ export class JobQueue {
     heartbeat.unref?.()
     try {
       if (handler === undefined) {
-        throw new Error(`no handler for the job ${job.name}`)
+        // removed between claim and run: back to pending without using up the attempt
+        const now = new Date(this.now())
+        await this.collection.updateOne(mine, { $set: { state: 'pending', updatedAt: now }, $inc: { attempts: -1 }, $unset: { lockedUntil: '', lockedBy: '' } })
+        return
       }
       await handler({ id: job._id.toHexString(), name: job.name, payload: job.payload, attempt: job.attempts, maxAttempts: job.maxAttempts })
       const now = new Date(this.now())
-      await this.collection.updateOne(mine, { $set: { state: 'done', finishedAt: now, updatedAt: now }, $unset: { active: '', lockedUntil: '', lockedBy: '' } })
+      const result = await this.collection.updateOne(mine, { $set: { state: 'done', finishedAt: now, updatedAt: now }, $unset: { active: '', lockedUntil: '', lockedBy: '' } })
+      if (result.matchedCount === 0) {
+        this.logger.warn(`[mongocamp] the queued job ${job.name} (${job._id.toHexString()}) finished, but its lease was lost to another instance; not marked done`)
+        return
+      }
       this.events.publish('queue:done', { job: queuedJobJson({ ...job, state: 'done', finishedAt: now }) })
     }
     catch (error) {
