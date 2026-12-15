@@ -3,6 +3,8 @@ import type { ClientSession, Collection } from 'mongodb'
 import { ObjectId } from 'mongodb'
 import { ConfigKeys } from '../config/definitions'
 import type { MongocampContext } from '../context'
+import type { MongocampDatabase } from '../database'
+import { secretFieldsOf, withoutSecrets } from '../documents/secrets'
 import type { EventName, MongocampEvents } from './bus'
 
 /**
@@ -42,10 +44,21 @@ function withoutUserSecrets(user: unknown): unknown {
 }
 
 /** The payload of an event as stored: without the secrets of its users; functions (if any) cannot be stored and are dropped. */
-function storable(payload: unknown): unknown {
+function storable(payload: unknown, database: MongocampDatabase): unknown {
   const value = payload as Record<string, unknown>
+  const collection = value['collectionName']
+  const secrets = typeof collection === 'string' ? secretFieldsOf(database, collection) : []
+  // the secret fields of the collection (the password hash of the users): in `documents` and `oldValues` of the document events
+  const redacted = (key: string): Record<string, unknown> => {
+    const entries = value[key]
+    return secrets.length > 0 && Array.isArray(entries)
+      ? { [key]: entries.map(entry => entry !== null && typeof entry === 'object' ? withoutSecrets(entry as Record<string, unknown>, secrets) : entry) }
+      : {}
+  }
   return {
     ...value,
+    ...redacted('documents'),
+    ...redacted('oldValues'),
     ...('user' in value ? { user: withoutUserSecrets(value['user']) } : {}),
     ...('actedBy' in value ? { actedBy: withoutUserSecrets(value['actedBy']) } : {}),
   }
@@ -103,7 +116,7 @@ export class Outbox {
     const entries = events.filter(event => this.wanted(event.name, event.payload)).map((event): OutboxEntry => ({
       _id: new ObjectId(),
       event: event.name,
-      payload: storable(event.payload),
+      payload: storable(event.payload, this.context.database),
       createdAt: new Date(this.now()),
     }))
     if (entries.length > 0) {

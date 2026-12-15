@@ -39,7 +39,7 @@ describe('pipeline guard', () => {
     refused(() => checkDeniedOperators([{ stage: 'out', value: 'x' }], denied), 4031, '$out')
     refused(() => checkDeniedOperators([{ stage: '$merge', value: { into: 'x' } }], denied), 4031, '$merge')
     refused(() => checkDeniedOperators([{ stage: 'match', value: { $where: 'true' } }], denied), 4031, '$where')
-    checkDeniedOperators([{ stage: 'out', value: 'x' }], [])
+    checkDeniedOperators([{ stage: 'match', value: { $where: 'true' } }], [])
   })
 
   it('refuses denied operators in filters, projections and updates (2.5.0), at any depth', () => {
@@ -69,6 +69,12 @@ describe('pipeline guard', () => {
     refused(() => checkPipeline(user, 'accounts', [{ stage: 'unionWith', value: 'mc_configuration' }], denied), 4032, 'not allowed to read the collection mc_configuration')
     refused(() => checkPipeline(user, 'geodata:locations', [{ stage: 'lookup', value: { from: 'accounts' } }], denied), 4032, 'accounts')
     refused(() => checkPipeline(user, 'accounts', [{ stage: 'lookup', value: { from: { db: 'x', coll: 'y' } } }], denied), 4032, 'not supported')
+  })
+
+  it('always refuses $out and $merge, even when the configuration does not deny them', () => {
+    refused(() => checkPipeline(user, 'accounts', [{ stage: 'out', value: 'copy' }], []), 4031, '$out')
+    refused(() => checkPipeline(user, 'accounts', [{ stage: '$merge', value: { into: 'copy' } }], []), 4031, '$merge')
+    refused(() => checkPipeline(user, 'accounts', [{ stage: 'facet', value: { a: [{ $merge: { into: 'copy' } }] } }], []), 4031, '$merge')
   })
 
   it('refuses a filter before a stage that has to be first, and builds the stages', () => {
