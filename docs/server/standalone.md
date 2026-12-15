@@ -136,7 +136,7 @@ Instances can share a database. Users, roles, tokens, the token secret and the s
 - **Jobs** run in every instance; there is no lock between instances. Set `JOBS_ENABLED=false` on all instances but one. The built-in token cleanup is also safe to run concurrently.
 - **Events** are delivered within the instance that handled the request.
 - **Declared collections**: every instance syncs the validators at its start; only the first one changes anything.
-- With `AUTH_CACHE_DB`, other instances keep their in-memory copy of a token for up to five minutes after it was revoked.
+- With `AUTH_CACHE_DB`, other instances check the database again when their in-memory copy of a token is older than 15 seconds, so a logout, a password change or a revoked session reaches every instance within about 15 seconds (it took up to five minutes before). When the database cannot be reached the copy is kept until it can.
 
 ## Upgrading
 

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { UserInformation } from '../src/auth/model'
-import { hashToken, TokenCache } from '../src/auth/token-cache'
+import { hashToken, RevalidateMs, TokenCache } from '../src/auth/token-cache'
 import { ConfigStore } from '../src/config/store'
 import { MongocampDatabase } from '../src/database'
 
@@ -100,5 +100,66 @@ describe('token cache', () => {
     const legacyToken = `legacy-${randomBytes(8).toString('hex')}`
     await newCache().collection.insertOne({ token: legacyToken, userId: 'admin', validTo: new Date(clock + 3_600_000) })
     expect(await newCache().validateToken(legacyToken)).toBeUndefined()
+  })
+
+  // security review: a revocation reaches the other instances within RevalidateMs, not after the 5 minutes of their memory copy
+  describe('revocation on another instance', () => {
+    /** A token that the second instance holds in its memory. */
+    async function heldByOther() {
+      const issuer = newCache()
+      const other = newCache()
+      const token = await newToken(issuer)
+      expect(await other.validateToken(token)).toBeDefined()
+      return { issuer, other, token }
+    }
+
+    it('a logout of the issuing instance ends the token on the other one after the revalidation time', async () => {
+      const { issuer, other, token } = await heldByOther()
+      await issuer.invalidateToken(token)
+      // inside the period the memory copy is trusted
+      expect(await other.validateToken(token)).toBeDefined()
+      clock += RevalidateMs + 1
+      expect(await other.validateToken(token)).toBeUndefined()
+      expect(await other.validateToken(token)).toBeUndefined()
+    })
+
+    it('a password change (all tokens of the user) and a revoked session end the tokens too', async () => {
+      const { issuer, other, token } = await heldByOther()
+      await issuer.invalidateUserTokens('admin')
+      clock += RevalidateMs + 1
+      expect(await other.validateToken(token)).toBeUndefined()
+
+      const sessionToken = `token-${randomBytes(8).toString('hex')}`
+      await issuer.saveToken(sessionToken, user, 'session-1')
+      expect(await other.validateToken(sessionToken)).toBeDefined()
+      await issuer.invalidateSessionTokens(['session-1'])
+      clock += RevalidateMs + 1
+      expect(await other.validateToken(sessionToken)).toBeUndefined()
+    })
+
+    it('a valid token is asked for once per period, and stays valid', async () => {
+      const { other, token } = await heldByOther()
+      const finds: unknown[] = []
+      const collection = other.collection
+      const original = collection.findOne.bind(collection)
+      const spy = Object.create(other) as TokenCache
+      Object.defineProperty(spy, 'collection', { get: () => ({ findOne: (...arguments_: Parameters<typeof original>) => (finds.push(arguments_), original(...arguments_)) }) })
+      for (let i = 0; i < 5; i++) {
+        expect(await other.validateToken(token)).toBeDefined()
+      }
+      clock += RevalidateMs + 1
+      expect(await other.validateToken(token)).toBeDefined()
+      clock += RevalidateMs - 1
+      expect(await other.validateToken(token)).toBeDefined()
+      expect(finds.length).toBe(0)
+      expect(spy).toBeDefined()
+    })
+
+    it('a token superseded on the issuing instance ends on the other one after its grace period', async () => {
+      const { issuer, other, token } = await heldByOther()
+      await issuer.supersede(token, 1000)
+      clock += RevalidateMs + 1
+      expect(await other.validateToken(token)).toBeUndefined()
+    })
   })
 })
