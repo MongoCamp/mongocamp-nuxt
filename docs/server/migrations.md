@@ -47,6 +47,10 @@ Several instances: the instance that takes the lock `migrations` (a lease in `mc
 
 Each run is recorded in `mc_migrations` (`_id` = id, checksum, start, end, duration, error). A migration whose source changed after it was applied is reported as `changed` and not run again — write a new one. `down` runs only by an explicit command.
 
+The change is found by a hash of the source text of `up` and `down`, which a rebuild, a minifier or another compile target also changes. Give a migration a `checksum` (any text, e.g. `'1'`) to compare that instead: only a changed `checksum` marks it as `changed`. Adding one to a migration that was applied before shows it as `changed` once (the record holds the hash of the source).
+
+A migration without `transaction: true` is recorded before it runs. If the process dies in the middle, the record has no end and the next run starts it again from the beginning, so write such a migration to be repeatable (`$set`, upserts, `$exists` filters) or run it with `transaction: true`.
+
 ### Status and commands
 
 ```sh

@@ -167,6 +167,30 @@ describe.runIf(await reachable())('migrations', () => {
     await expect(changed.context.migrations!.down(id)).rejects.toThrow(/not applied/)
   })
 
+  it('compares an explicit checksum instead of the source text', async () => {
+    const id = '2026-12-09-explicit-checksum'
+    const up = async ({ db }: { db: import('mongodb').Db }) => {
+      await db.collection('flags').updateOne({ _id: 'z' as never }, { $set: { n: 1 } }, { upsert: true })
+    }
+    await run([{ id, checksum: '1', up }])
+    warnings.length = 0
+    // other source text (as another build gives it), same version: not changed
+    const rebuilt = await run([{ id, checksum: '1', up: async ({ db }) => {
+      await db.collection('flags').updateOne({ _id: 'z' as never }, { $set: { n: 1 } }, { upsert: true })
+      // a different compile of the same migration
+    } }])
+    expect(warnings.some(warning => warning.includes(`the migration ${id} was changed`))).toBe(false)
+    expect((await rebuilt.context.migrations!.status()).find(entry => entry.id === id)).toMatchObject({ state: 'applied', record: { checksum: 'v:1' } })
+    // a new version: changed
+    const bumped = await run([{ id, checksum: '2', up }])
+    expect(warnings.some(warning => warning.includes(`the migration ${id} was changed`))).toBe(true)
+    expect((await bumped.context.migrations!.status()).find(entry => entry.id === id)?.state).toBe('changed')
+  })
+
+  it('refuses an empty checksum', () => {
+    expect(() => defineMongocampMigration({ id: 'x', checksum: ' ', up: () => undefined })).toThrow(/checksum/)
+  })
+
   it('uses the server collection with the rules of the API as system', async () => {
     const server = await run([{ id: '2026-12-09-server-collection', up: async ({ collection }) => {
       await collection('notes').insert({ text: 'hello' })
