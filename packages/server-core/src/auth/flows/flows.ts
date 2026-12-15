@@ -71,7 +71,23 @@ export class AuthFlows {
 
   /** The listener of `auth:mail` usually comes later (the Nitro hooks connect after the start): a mail without one warns once. */
   async initialize(): Promise<void> {
+    this.appUrl()
     await this.tokens.createIndexes()
+  }
+
+  /**
+   * The base of the links in the mails: `AUTH_APP_URL` only. The origin of the request is never used (a forged Host header would
+   * control the link of a reset or login mail), so a link flow without it does not start.
+   */
+  private appUrl(): string {
+    const base = this.config.string(ConfigKeys.AuthAppUrl).trim().replace(/\/+$/, '')
+    if (base === '') {
+      throw new MongocampError(
+        'AUTH_APP_URL is required for registration, password reset and passwordless login: the links in the mails are never built from the request',
+        500,
+      )
+    }
+    return base
   }
 
   checkPassword(password: string): void {
@@ -82,9 +98,8 @@ export class AuthFlows {
   }
 
   /** The link of the application for a token. */
-  link(kind: AuthMail['kind'], token: string, request: Request): string {
-    const base = this.config.string(ConfigKeys.AuthAppUrl).trim().replace(/\/+$/, '') || new URL(request.url).origin
-    return `${base}${linkPaths[kind]}?token=${encodeURIComponent(token)}`
+  link(kind: AuthMail['kind'], token: string): string {
+    return `${this.appUrl()}${linkPaths[kind]}?token=${encodeURIComponent(token)}`
   }
 
   private mail(mail: AuthMail): void {
@@ -107,7 +122,7 @@ export class AuthFlows {
   }
 
   /** Sends a verification mail to a user with an unverified address (nothing otherwise). */
-  async sendVerification(user: UserInformation, request: Request): Promise<void> {
+  async sendVerification(user: UserInformation): Promise<void> {
     if (user.email === undefined || user.emailVerified === true || user.disabled === true) {
       return
     }
@@ -115,14 +130,14 @@ export class AuthFlows {
       return
     }
     const issued = await this.tokens.issue('verify', { email: user.email, userId: user.userId }, this.config.number(ConfigKeys.AuthVerifyDuration))
-    this.mail({ kind: 'verify', to: user.email, url: this.link('verify', issued.token, request), token: issued.token, expiresAt: issued.expiresAt, user: this.recipient(user) })
+    this.mail({ kind: 'verify', to: user.email, url: this.link('verify', issued.token), token: issued.token, expiresAt: issued.expiresAt, user: this.recipient(user) })
   }
 
   /**
    * A new user (`open`: unverified, a verification mail; `invite`: with the token of an invitation, verified, the roles of the
    * invitation). The same answer whether or not the address or the user id exists; an existing one gets nothing.
    */
-  async register(registration: Registration, request: Request): Promise<void> {
+  async register(registration: Registration): Promise<void> {
     const mode = this.registration
     if (mode === 'off') {
       throw MongocampError.notFound('registration is off')
@@ -167,7 +182,7 @@ export class AuthFlows {
       throw error
     }
     this.events.publish('user:create', { user: created, createdUser: created })
-    this.later(() => this.sendVerification(created, request))
+    this.later(() => this.sendVerification(created))
   }
 
   /** Marks the address of the token as verified; 400 for a used, expired or unknown token. */
@@ -182,18 +197,18 @@ export class AuthFlows {
   }
 
   /** Sends the verification mail again (same answer for every address). */
-  async requestVerification(email: string, request: Request): Promise<void> {
+  async requestVerification(email: string): Promise<void> {
     const address = normalizeEmail(email)
     this.later(async () => {
       const user = await this.holder.findUserByEmailOption(address)
       if (user !== undefined) {
-        await this.sendVerification(user, request)
+        await this.sendVerification(user)
       }
     })
   }
 
   /** Sends a reset link to a user with this address (same answer for every address). */
-  async requestPasswordReset(email: string, request: Request): Promise<void> {
+  async requestPasswordReset(email: string): Promise<void> {
     const address = normalizeEmail(email)
     this.later(async () => {
       const user = await this.holder.findUserByEmailOption(address)
@@ -201,7 +216,7 @@ export class AuthFlows {
         return
       }
       const issued = await this.tokens.issue('reset', { email: user.email, userId: user.userId }, this.config.number(ConfigKeys.AuthResetDuration))
-      this.mail({ kind: 'reset', to: user.email, url: this.link('reset', issued.token, request), token: issued.token, expiresAt: issued.expiresAt, user: this.recipient(user) })
+      this.mail({ kind: 'reset', to: user.email, url: this.link('reset', issued.token), token: issued.token, expiresAt: issued.expiresAt, user: this.recipient(user) })
     })
   }
 
@@ -223,7 +238,7 @@ export class AuthFlows {
    * 3.0.0 (plan 12 phase 25): a magic link with a 6-digit code to a user with this address (same answer for every address). The link and
    * the code are one token: whichever is used first ends both.
    */
-  async requestMagicLink(email: string, request: Request): Promise<void> {
+  async requestMagicLink(email: string): Promise<void> {
     const address = normalizeEmail(email)
     this.later(async () => {
       const user = await this.holder.findUserByEmailOption(address)
@@ -231,7 +246,7 @@ export class AuthFlows {
         return
       }
       const issued = await this.tokens.issue('magic', { email: user.email, userId: user.userId }, this.config.number(ConfigKeys.AuthPasswordlessDuration), { code: true })
-      this.mail({ kind: 'magic', to: user.email, url: this.link('magic', issued.token, request), token: issued.token, ...(issued.code !== undefined ? { code: issued.code } : {}), expiresAt: issued.expiresAt, user: this.recipient(user) })
+      this.mail({ kind: 'magic', to: user.email, url: this.link('magic', issued.token), token: issued.token, ...(issued.code !== undefined ? { code: issued.code } : {}), expiresAt: issued.expiresAt, user: this.recipient(user) })
     })
   }
 
@@ -264,13 +279,13 @@ export class AuthFlows {
   }
 
   /** An invitation (administrators): a mail with a registration link for the address, the roles are given with it. */
-  async invite(email: string, roles: string[], request: Request): Promise<void> {
+  async invite(email: string, roles: string[]): Promise<void> {
     if (this.registration !== 'invite') {
       throw MongocampError.badRequest('invitations need AUTH_REGISTRATION=invite')
     }
     const address = normalizeEmail(email)
     const issued = await this.tokens.issue('invite', { email: address, roles }, this.config.number(ConfigKeys.AuthInviteDuration))
-    this.mail({ kind: 'invite', to: address, url: this.link('invite', issued.token, request), token: issued.token, expiresAt: issued.expiresAt })
+    this.mail({ kind: 'invite', to: address, url: this.link('invite', issued.token), token: issued.token, expiresAt: issued.expiresAt })
   }
 }
 

@@ -119,7 +119,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
           userId: optionalString(body, 'userId'),
           displayName: optionalString(body, 'displayName'),
           inviteToken: optionalString(body, 'inviteToken'),
-        }, event.req)
+        })
         // the same answer whether the address was new or not
         return accepted()
       })
@@ -130,21 +130,21 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
       })
 
       app.post('/auth/request-verification', async (event) => {
-        await flows.requestVerification(requiredString(asObject(await readJson(event)), 'email'), event.req)
+        await flows.requestVerification(requiredString(asObject(await readJson(event)), 'email'))
         return accepted()
       })
 
       app.post('/auth/invite', async (event) => {
         await auth.requireAdmin(event.req)
         const body = asObject(await readJson(event))
-        await flows.invite(requiredString(body, 'email'), body.roles === undefined ? [] : stringList(body.roles, 'roles'), event.req)
+        await flows.invite(requiredString(body, 'email'), body.roles === undefined ? [] : stringList(body.roles, 'roles'))
         return jsonResponse({ value: true })
       })
     }
     // 3.0.0 (plan 12 phase 25): passwordless login by magic link or code (AUTH_PASSWORDLESS)
     if (flows.passwordless) {
       app.post('/auth/passwordless/request', async (event) => {
-        await flows.requestMagicLink(requiredString(asObject(await readJson(event)), 'email'), event.req)
+        await flows.requestMagicLink(requiredString(asObject(await readJson(event)), 'email'))
         return accepted()
       })
 
@@ -161,7 +161,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
     }
     if (flows.passwordReset) {
       app.post('/auth/request-password-reset', async (event) => {
-        await flows.requestPasswordReset(requiredString(asObject(await readJson(event)), 'email'), event.req)
+        await flows.requestPasswordReset(requiredString(asObject(await readJson(event)), 'email'))
         return accepted()
       })
 
