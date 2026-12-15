@@ -22,7 +22,9 @@ afterAll(async () => {
 
 const temporary = async () => (await names.collectionNames(database.db())).filter(name => name.startsWith('mc_copy_'))
 
-describe('copy of a collection', () => {
+// the cases build indexes and copy through $out in many awaited steps: a full run with the builds of the other projects gives them
+// more than the 5 s of the default (a slow index build once failed the declaration case there; solo it takes about 0.5 s)
+describe('copy of a collection', { timeout: 30_000 }, () => {
   it('copies the documents of a filter with the indexes, and leaves no temporary collection', async () => {
     const result = await copyCollection(database, { name: 'source' }, { name: 'copied' }, { n: { $gte: 2 } }, true, false, 'mc_')
     expect(result).toEqual({ count: 2, indexes: 1, skippedIndexes: 0 })
