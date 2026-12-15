@@ -1,6 +1,52 @@
 # Changelog
 
 
+## v3.4.0
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.3.1...v3.4.0)
+
+### 🚀 Enhancements
+
+- **server:** Add an explicit checksum to migrations ([fb92d1c](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/fb92d1c))
+
+### 🩹 Fixes
+
+- **auth:** ⚠️  Build mail links only from AUTH_APP_URL and reserve code attempts atomically ([460c6d3](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/460c6d3))
+- **server:** Always refuse $out/$merge in client pipelines and keep secrets out of the outbox ([8274a11](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/8274a11))
+- **server:** Evict expired and low-hit keys first in the memory rate limiter ([a681f28](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/a681f28))
+- **server:** Refuse operator objects in cursors and trust forwarded addresses only from proxies ([5d1039f](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5d1039f))
+- **server:** Rethrow expand errors, keep queue leases honest and delete failed uploads ([ff93628](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/ff93628))
+- **server:** Report a lost lock instead of swallowing heartbeat errors ([1d73c43](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/1d73c43))
+- **auth:** Revalidate cached tokens against the database so a revocation reaches every instance ([4efe682](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/4efe682))
+- **auth:** Read the user of a cached token again when it is revalidated ([e7b5aa7](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/e7b5aa7))
+
+### 📖 Documentation
+
+- **webhooks:** Say that includeDocuments ignores the access scopes ([287acae](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/287acae))
+
+### 📦 Build
+
+- **deps:** Bump mongodb to 7.10.0 in server-core and the tutorial app ([37381a0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/37381a0))
+
+### 🏡 Chore
+
+- Ignore vitest report output ([8b3a31d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/8b3a31d))
+
+### ✅ Tests
+
+- **auth:** Cover the AUTH_APP_URL requirement and parallel code attempts ([cee159d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/cee159d))
+- Set AUTH_APP_URL where the auth flows are enabled ([d8b7f72](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/d8b7f72))
+- **server:** Give the copy cases a 30 s timeout ([b67b5be](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/b67b5be))
+- **server:** Make the queue lease tests independent of the poller ([8f5bec1](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/8f5bec1))
+
+#### ⚠️ Breaking Changes
+
+- **auth:** ⚠️  Build mail links only from AUTH_APP_URL and reserve code attempts atomically ([460c6d3](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/460c6d3))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.3.1
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.3.0...v3.3.1)
