@@ -56,7 +56,7 @@ describe('OpenAPI spec and routes', () => {
   })
 
   it.runIf(isInProcess())('registers only routes of the spec beside the documented extras', async () => {
-    const server = await startExtraServer({ DOCS_SWAGGER: true, METRICS_ENABLED: true, AUTH_SESSIONS: true, AUTH_REGISTRATION: 'invite', AUTH_PASSWORD_RESET: true, AUTH_PASSWORDLESS: true })
+    const server = await startExtraServer({ DOCS_SWAGGER: true, METRICS_ENABLED: true, AUTH_APP_URL: 'https://app.example.org', AUTH_SESSIONS: true, AUTH_REGISTRATION: 'invite', AUTH_PASSWORD_RESET: true, AUTH_PASSWORDLESS: true })
     try {
       const specRoutes = new Set(operations.map(({ method, path }) => `${method} ${path.replaceAll(/\{([^}]+)\}/g, ':$1')}`))
       const routes = server.core.routes()

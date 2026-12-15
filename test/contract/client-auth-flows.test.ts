@@ -19,7 +19,7 @@ describe.runIf(isInProcess())('auth flows of the client', () => {
   const resetMailLimit = () => server.core.context.database.db().collection('mc_auth_tokens').deleteMany({ email })
 
   beforeAll(async () => {
-    server = await startExtraServer({ AUTH_REGISTRATION: 'open', AUTH_PASSWORD_RESET: true, AUTH_PASSWORDLESS: true, AUTH_SESSIONS: true, AUTH_REQUIRE_VERIFIED_EMAIL: true })
+    server = await startExtraServer({ AUTH_APP_URL: 'https://app.example.org', AUTH_REGISTRATION: 'open', AUTH_PASSWORD_RESET: true, AUTH_PASSWORDLESS: true, AUTH_SESSIONS: true, AUTH_REQUIRE_VERIFIED_EMAIL: true })
     server.core.events.on('auth:mail', (mail) => {
       mails.push(mail)
     })
