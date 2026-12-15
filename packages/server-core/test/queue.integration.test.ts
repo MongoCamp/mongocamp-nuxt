@@ -141,27 +141,29 @@ describe.runIf(await reachable())('job queue', () => {
       done.push(job.name)
     })
     const { id } = await one.core.enqueue('stolen', null)
+    let ran = false
+    // the poller of the instance claims the job; the handler lets another instance take the lease over while it runs
     const stop = one.core.queue.handle('stolen', async () => {
       await one.core.queue.collection.updateOne({ _id: new ObjectId(id) }, { $set: { lockedBy: 'other' } })
+      ran = true
     })
-    const job = await one.core.queue.claim()
-    expect(job?.name).toBe('stolen')
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (one.core.queue as any).run(job)
+    await until(() => ran)
+    // the update after the handler matches nothing: give it the time to run (and to wrongly publish)
+    await new Promise(resolve => setTimeout(resolve, 300))
     stop()
     expect(done).not.toContain('stolen')
     expect(await one.core.queue.collection.findOne({ _id: new ObjectId(id) })).toMatchObject({ state: 'running', lockedBy: 'other' })
   })
 
   it('releases a job without using an attempt when its handler is gone before it runs', async () => {
+    // no handler is registered, so no poller claims it; the job is put in the state of a claimed one by hand
     const { id } = await one.core.enqueue('vanishing', null)
-    const stop = one.core.queue.handle('vanishing', () => undefined)
-    const job = await one.core.queue.claim()
-    expect(job).toMatchObject({ name: 'vanishing', attempts: 1 })
-    stop()
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await (one.core.queue as any).run(job)
-    const stored = await one.core.queue.collection.findOne({ _id: new ObjectId(id) })
+    const queue = one.core.queue as any
+    await queue.collection.updateOne({ _id: new ObjectId(id) }, { $set: { state: 'running', attempts: 1, lockedBy: queue.instance, lockedUntil: new Date(Date.now() + 60_000) } })
+    const job = await queue.collection.findOne({ _id: new ObjectId(id) })
+    await queue.run(job)
+    const stored = await queue.collection.findOne({ _id: new ObjectId(id) })
     expect(stored).toMatchObject({ state: 'pending', attempts: 0 })
     expect(stored?.lockedBy).toBeUndefined()
   })
