@@ -52,7 +52,7 @@ Off by default (no routes). Users of the database (`AUTH_HANDLER=mongo`) only.
 | `AUTH_REQUIRE_VERIFIED_EMAIL` | `true`: a user with an unverified address cannot log in (`403`, code `4035`); users without an address are not affected |
 | `AUTH_PASSWORD_RESET` | `true`: `POST /auth/request-password-reset` and `POST /auth/reset-password` |
 | `AUTH_PASSWORD_MIN_LENGTH` | default `8`, for registration and reset |
-| `AUTH_APP_URL` | the base of the links in the mails (`/verify-email`, `/reset-password`, `/register` with `?token=`); default the origin of the request |
+| `AUTH_APP_URL` | the base of the links in the mails (`/verify-email`, `/reset-password`, `/register` with `?token=`). Required when `AUTH_REGISTRATION`, `AUTH_PASSWORD_RESET` or `AUTH_PASSWORDLESS` is on: the server does not start without it. The origin of the request is never used (a forged `Host` header would control the links) |
 | `AUTH_VERIFY_DURATION`, `AUTH_RESET_DURATION`, `AUTH_INVITE_DURATION` | `24h`, `1h`, `7d` |
 
 - `POST /auth/register` `{ email, password, userId?, displayName?, inviteToken? }` answers `202` whether or not the address or user id exists (an existing one gets nothing); so do `request-verification` and `request-password-reset`. Known and unknown addresses take the same time.

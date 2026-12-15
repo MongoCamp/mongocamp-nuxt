@@ -169,7 +169,7 @@ Off by default. A restart is required after a change. How the features are switc
 | `AUTH_REQUIRE_VERIFIED_EMAIL` | `false` | yes | 3.0: no login with an unverified address |
 | `AUTH_PASSWORD_RESET` | `false` | yes, restart | 3.0: password reset by mail |
 | `AUTH_PASSWORD_MIN_LENGTH` | `8` | yes | 3.0: registration and reset |
-| `AUTH_APP_URL` | empty (origin of the request) | yes | 3.0: base of the links in the mails |
+| `AUTH_APP_URL` | empty | yes, restart | 3.0: base of the links in the mails; required when registration, password reset or passwordless login is on (the server does not start without it) |
 | `AUTH_VERIFY_DURATION`, `AUTH_RESET_DURATION`, `AUTH_INVITE_DURATION` | `24h`, `1h`, `7d` | yes | 3.0: lifetime of the tokens |
 | `AUTH_PASSWORDLESS` | `false` | yes, restart | 3.0: [login by link or code](/server/auth#passwordless-login-3-0-opt-in) |
 | `AUTH_PASSWORDLESS_DURATION` | `15m` | yes | 3.0: lifetime of a login link |

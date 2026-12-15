@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt } from 'node:crypto'
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Collection } from 'mongodb'
 import type { MongocampDatabase } from '../../database'
 
@@ -87,17 +87,29 @@ export class AuthTokenStore {
   async consumeCode(email: string, code: string, maxAttempts: number): Promise<AuthTokenDocument | undefined> {
     const now = new Date(this.now())
     const open = { email, kind: 'magic' as const, usedAt: { $exists: false }, expiresAt: { $gt: now } }
+    // the attempt is reserved atomically first (security review): parallel wrong codes cannot pass the limit together
+    const reserved = await this.collection.findOneAndUpdate(
+      { ...open, codeHash: { $exists: true }, attempts: { $lt: maxAttempts } },
+      { $inc: { attempts: 1 } },
+      { returnDocument: 'after' },
+    )
+    if (reserved === null) {
+      return undefined
+    }
+    const expected = Buffer.from(reserved.codeHash ?? '', 'hex')
+    const given = Buffer.from(hashAuthToken(`${email}:${code}`), 'hex')
+    if (expected.length === 0 || expected.length !== given.length || !timingSafeEqual(expected, given)) {
+      if ((reserved.attempts ?? 0) >= maxAttempts) {
+        await this.collection.updateOne({ _id: reserved._id, usedAt: { $exists: false } }, { $set: { usedAt: now } })
+      }
+      return undefined
+    }
     const used = await this.collection.findOneAndUpdate(
-      { ...open, codeHash: hashAuthToken(`${email}:${code}`), attempts: { $lt: maxAttempts } },
+      { _id: reserved._id, usedAt: { $exists: false } },
       { $set: { usedAt: now } },
       { returnDocument: 'after' },
     )
-    if (used !== null) {
-      return used
-    }
-    await this.collection.updateMany(open, { $inc: { attempts: 1 } })
-    await this.collection.updateMany({ ...open, attempts: { $gte: maxAttempts } }, { $set: { usedAt: now } })
-    return undefined
+    return used ?? undefined
   }
 
   /** Looks at a token without using it (the form of an invitation shows its address). */
