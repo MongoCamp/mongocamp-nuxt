@@ -316,8 +316,8 @@ importers:
         specifier: workspace:*
         version: link:../../..
       mongodb:
-        specifier: 7.9.1
-        version: 7.9.1(socks@2.8.11)
+        specifier: 7.10.0
+        version: 7.10.0(socks@2.8.11)
       nitro:
         specifier: 3.0.261103-rc
         version: 3.0.261103-rc
@@ -374,7 +374,7 @@ importers:
         specifier: 3.0.1
         version: 3.0.1
       mongodb:
-        specifier: ^7.9.1
+        specifier: ^7.10.0
         version: 7.10.0(socks@2.8.11)
       rou3:
         specifier: 1.0.0
@@ -5188,33 +5188,6 @@ packages:
 
   mongodb@7.10.0:
     resolution: {integrity: sha512-BQuCo2KC+3iqWKYDJNMX3m/v5brHryW8HFzNLhZ0JVhfAxmAYd9n7bnFrbUj01vhQB6jc3EibillgxioT9ruxw==}
-    engines: {node: '>=20.19.0'}
-    peerDependencies:
-      '@aws-sdk/credential-providers': ^3.806.0
-      '@mongodb-js/zstd': ^7.0.0
-      gcp-metadata: ^7.0.1
-      kerberos: ^7.0.0
-      mongodb-client-encryption: ^7.2.0
-      snappy: ^7.3.2
-      socks: ^2.8.6
-    peerDependenciesMeta:
-      '@aws-sdk/credential-providers':
-        optional: true
-      '@mongodb-js/zstd':
-        optional: true
-      gcp-metadata:
-        optional: true
-      kerberos:
-        optional: true
-      mongodb-client-encryption:
-        optional: true
-      snappy:
-        optional: true
-      socks:
-        optional: true
-
-  mongodb@7.9.1:
-    resolution: {integrity: sha512-OWtk/bcf8tx4Qe6lB8OsMksOwGGhC2FH+zl5UNwE+L7uz2VQDhCcnJThAvInEaBrEDaSsUWlMRbuFR4/TjF44w==}
     engines: {node: '>=20.19.0'}
     peerDependencies:
       '@aws-sdk/credential-providers': ^3.806.0
@@ -12316,14 +12289,6 @@ snapshots:
       whatwg-url: 15.1.0
 
   mongodb@7.10.0(socks@2.8.11):
-    dependencies:
-      '@mongodb-js/saslprep': 1.6.5
-      bson: 7.3.4
-      mongodb-connection-string-url: 7.0.3
-    optionalDependencies:
-      socks: 2.8.11
-
-  mongodb@7.9.1(socks@2.8.11):
     dependencies:
       '@mongodb-js/saslprep': 1.6.5
       bson: 7.3.4
