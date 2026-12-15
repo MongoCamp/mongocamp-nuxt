@@ -32,6 +32,12 @@ export interface MigrationDefinition {
   /** Orders the migrations (text order: `2026-12-10-split-names`); the file name in `server/mongocamp/migrations/`. */
   id?: string
   description?: string
+  /**
+   * Security review: the version of the migration for the check of a change. Without it the check hashes the source text of `up` and
+   * `down`, which a rebuild, a minifier or another compile target changes (the migration is reported as `changed`, never run again).
+   * With it only this text counts: change it to flag the migration as changed on purpose.
+   */
+  checksum?: string
   /** Runs `up` (and `down`) in a transaction (needs a replica set): a throw rolls every write of the session back. */
   transaction?: boolean
   up: (context: MigrationContext) => Promise<void> | void
@@ -58,6 +64,9 @@ export function defineMongocampMigration<const D extends MigrationDefinition>(de
   }
   if (definition.down !== undefined && typeof definition.down !== 'function') {
     throw new TypeError(`down of ${name} must be a function${where}`)
+  }
+  if (definition.checksum !== undefined && (typeof definition.checksum !== 'string' || definition.checksum.trim() === '')) {
+    throw new TypeError(`the checksum of ${name} must be a text${where}`)
   }
   if (definition.id !== undefined && (typeof definition.id !== 'string' || definition.id.trim() === '')) {
     throw new TypeError(`the id of a migration must be a text${where}`)

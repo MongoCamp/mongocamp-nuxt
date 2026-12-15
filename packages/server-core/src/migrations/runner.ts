@@ -23,7 +23,7 @@ export const MigrationsLock = 'migrations'
 export interface MigrationRecord {
   _id: string
   description?: string
-  /** A hash of the source of `up` and `down`: a changed migration that was applied already is reported (`changed`), not run again. */
+  /** The `checksum` of the migration, else a hash of the source of `up` and `down`: a changed migration that was applied already is reported (`changed`), not run again. */
   checksum: string
   startedAt: Date
   finishedAt?: Date
@@ -53,6 +53,10 @@ export interface RunnerOptions extends LockOptions {
 }
 
 export function checksumOf(definition: MigrationDefinition): string {
+  // an explicit version does not depend on how the source was compiled
+  if (definition.checksum !== undefined) {
+    return `v:${definition.checksum}`
+  }
   return createHash('sha256').update(`${definition.up.toString()}\n${definition.down?.toString() ?? ''}`).digest('hex').slice(0, 16)
 }
 
