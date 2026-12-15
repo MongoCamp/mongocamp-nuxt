@@ -58,7 +58,29 @@ export function decodeCursor(token: string, sort: SortKeys): unknown[] {
   if (!Array.isArray(s) || !Array.isArray(v) || v.length !== sort.length || JSON.stringify(s) !== JSON.stringify(sort)) {
     throw invalidCursor()
   }
+  if (v.some(hasOperatorKey)) {
+    throw invalidCursor()
+  }
   return v
+}
+
+/** True for a plain object (also nested in arrays or objects) with a key that starts with `$`: it would act as a query operator. */
+function hasOperatorKey(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(hasOperatorKey)
+  }
+  if (value === null || typeof value !== 'object') {
+    return false
+  }
+  // `{"$regex": ...}` is parsed to a regular expression, which an equality condition would match as a pattern
+  if (value instanceof BSON.BSONRegExp || value instanceof RegExp) {
+    return true
+  }
+  const prototype = Object.getPrototypeOf(value)
+  if (prototype !== Object.prototype && prototype !== null) {
+    return false
+  }
+  return Object.entries(value).some(([key, entry]) => key.startsWith('$') || hasOperatorKey(entry))
 }
 
 /**

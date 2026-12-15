@@ -326,7 +326,7 @@ export async function createMongocampServer(options: MongocampServerOptions = {}
     context.outbox.start()
   }
   const app = createApp(context)
-  const requestEvents = new RequestEvents(events, auth)
+  const requestEvents = new RequestEvents(events, auth, context.config)
 
   const fetch = async (request: Request, fetchOptions: FetchOptions = {}): Promise<Response> => {
     if (request.method === 'OPTIONS') {
