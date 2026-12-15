@@ -11,7 +11,7 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 
 ## What clients may send
 
-- [ ] `FILTER_OPERATORS_DENIED` keeps `$where`, `$function` and `$accumulator` out of filters, projections and updates (default). `AGGREGATION_STAGES_DENIED` does the same for pipelines, plus `$out` and `$merge`.
+- [ ] `FILTER_OPERATORS_DENIED` keeps `$where`, `$function` and `$accumulator` out of filters, projections and updates (default). `AGGREGATION_STAGES_DENIED` does the same for pipelines, plus `$currentOp` and others; `$out` and `$merge` are refused in client pipelines in any case.
 - [ ] Limits (2.5):
   - `BODY_MAX_BYTES` (64 MiB by default);
   - `PAGING_MAX_ROWS`, `EXPORT_MAX_DOCUMENTS` and `GRIDFS_UPLOAD_MAX_BYTES` (off by default; set them to what your app needs);

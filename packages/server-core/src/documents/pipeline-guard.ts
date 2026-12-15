@@ -62,11 +62,11 @@ export function checkDeniedFilterOperators(values: readonly unknown[], deniedOpe
   values.forEach(visit)
 }
 
+/** Stages that write to a collection: refused in every client pipeline, whatever `AGGREGATION_STAGES_DENIED` says. */
+const alwaysDenied = ['$out', '$merge']
+
 export function checkDeniedOperators(pipeline: PipelineStage[], deniedOperators: string[]): void {
-  const denied = new Set(deniedOperators.map(normalizeStage))
-  if (denied.size === 0) {
-    return
-  }
+  const denied = new Set([...deniedOperators.map(normalizeStage), ...alwaysDenied])
   for (const stage of pipeline) {
     refuseIfDenied(normalizeStage(stage.stage), denied)
     scan(stage.value, denied)
