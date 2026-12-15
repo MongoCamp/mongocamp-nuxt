@@ -80,3 +80,13 @@ describe.runIf(isInProcess())('passwordless login', () => {
     expect((await post('/auth/passwordless/login', { email: users.ada })).status).toBe(400)
   })
 })
+
+describe.runIf(isInProcess())('links of the mails need AUTH_APP_URL', () => {
+  it.each(['AUTH_PASSWORDLESS', 'AUTH_PASSWORD_RESET'])('%s on without AUTH_APP_URL: the server does not start', async (key) => {
+    await expect(startExtraServer({ [key]: true })).rejects.toThrow(/AUTH_APP_URL is required/)
+  })
+
+  it('AUTH_REGISTRATION=open without AUTH_APP_URL: the server does not start', async () => {
+    await expect(startExtraServer({ AUTH_REGISTRATION: 'open' })).rejects.toThrow(/AUTH_APP_URL is required/)
+  })
+})
