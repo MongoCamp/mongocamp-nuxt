@@ -14,7 +14,8 @@ import type { UserInformation } from './model'
  *
  * Security review: a logout, a password change or a disabled user deletes the entries of the database, but another instance would go on
  * accepting the token from its memory copy for those 5 minutes. A memory copy is checked against the database again when it is older than
- * `RevalidateMs`, so a revocation reaches every instance within that time (one query per token and period).
+ * `RevalidateMs`, so a revocation reaches every instance within that time (one query per token and period). The user of the token (roles,
+ * api key, disabled) is read again at the same time, so a change made on another instance reaches the tokens here as well.
  */
 
 /** How long a memory copy is trusted before the database is asked again (with `AUTH_CACHE_DB`). */
@@ -130,7 +131,10 @@ export class TokenCache {
     return user
   }
 
-  /** A memory copy older than `RevalidateMs`: still in the database and not expired, else it was revoked (by another instance) or ended. */
+  /**
+   * A memory copy older than `RevalidateMs`: still in the database and not expired, else it was revoked (by another instance) or ended. The
+   * user is read again: a deleted user ends the token, a changed one (roles, disabled) replaces the copy.
+   */
   private async revalidate(token: string, cached: MemoryEntry): Promise<UserInformation | undefined> {
     let entry
     try {
@@ -146,8 +150,20 @@ export class TokenCache {
       this.superseded.delete(token)
       return undefined
     }
+    let user: UserInformation | undefined
+    try {
+      user = await this.findUser(String(entry[TokenCacheKeys.userId]))
+    }
+    catch {
+      return cached.user
+    }
+    if (user === undefined) {
+      this.memory.delete(token)
+      return undefined
+    }
+    cached.user = user
     cached.checkedAt = this.now()
-    return cached.user
+    return user
   }
 
   private async isSuperseded(token: string): Promise<boolean> {
