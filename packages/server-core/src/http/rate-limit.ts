@@ -60,26 +60,46 @@ function weighted(current: number, previous: number, windowMs: number, now: numb
 }
 
 export class MemoryRateLimitStore implements RateLimitStore {
-  private readonly windows = new Map<string, { index: number, current: number, previous: number }>()
+  private readonly windows = new Map<string, { index: number, windowMs: number, current: number, previous: number }>()
 
-  constructor(private readonly clock: () => number = Date.now) {}
+  /** `maxKeys`: above it the expired windows go first, then the keys with the fewest hits (a flood of new keys cannot push out a counter near its limit). */
+  constructor(private readonly clock: () => number = Date.now, private readonly maxKeys: number = 100_000) {}
 
   private entry(key: string, windowMs: number) {
     const now = this.clock()
     const index = Math.floor(now / windowMs)
     let entry = this.windows.get(key)
     if (entry === undefined || entry.index < index - 1) {
-      entry = { index, current: 0, previous: 0 }
+      entry = { index, windowMs, current: 0, previous: 0 }
     }
     else if (entry.index === index - 1) {
-      entry = { index, current: 0, previous: entry.current }
+      entry = { index, windowMs, current: 0, previous: entry.current }
     }
     this.windows.set(key, entry)
-    if (this.windows.size > 100_000) {
-      // a flood of keys: the oldest go first
-      this.windows.delete(this.windows.keys().next().value!)
+    if (this.windows.size > this.maxKeys) {
+      this.evict(key, now)
     }
     return { entry, now }
+  }
+
+  /**
+   * Security review: the oldest key went first, so one client with many keys (failed logins of many user ids) pushed a victim's counter out
+   * and got fresh attempts. Expired windows go first; then the keys with the fewest hits, down to 90% of the limit (so the sweep is rare).
+   */
+  private evict(keep: string, now: number): void {
+    for (const [key, entry] of this.windows) {
+      if (key !== keep && Math.floor(now / entry.windowMs) - entry.index > 1) {
+        this.windows.delete(key)
+      }
+    }
+    const target = Math.floor(this.maxKeys * 0.9)
+    if (this.windows.size <= target) {
+      return
+    }
+    const byHits = [...this.windows].filter(([key]) => key !== keep).sort((a, b) => (a[1].current + a[1].previous) - (b[1].current + b[1].previous))
+    for (const [key] of byHits.slice(0, this.windows.size - target)) {
+      this.windows.delete(key)
+    }
   }
 
   async hit(key: string, windowMs: number): Promise<RateLimitState> {
