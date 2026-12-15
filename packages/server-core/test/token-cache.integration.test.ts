@@ -155,6 +155,22 @@ describe('token cache', () => {
       expect(spy).toBeDefined()
     })
 
+    it('a change of the user on another instance reaches the cached token: roles replaced, a deleted user ends it', async () => {
+      const users = new Map<string, UserInformation>([[user.userId, user]])
+      const reading = new TokenCache(database, config, async userId => users.get(userId), now)
+      const token = await newToken(newCache())
+      expect((await reading.validateToken(token))?.roles).toEqual(['adminRole'])
+      users.set(user.userId, { ...user, roles: ['readerRole'] })
+      // inside the period the memory copy is trusted
+      expect((await reading.validateToken(token))?.roles).toEqual(['adminRole'])
+      clock += RevalidateMs + 1
+      expect((await reading.validateToken(token))?.roles).toEqual(['readerRole'])
+      users.delete(user.userId)
+      clock += RevalidateMs + 1
+      expect(await reading.validateToken(token)).toBeUndefined()
+      expect(await reading.validateToken(token)).toBeUndefined()
+    })
+
     it('a token superseded on the issuing instance ends on the other one after its grace period', async () => {
       const { issuer, other, token } = await heldByOther()
       await issuer.supersede(token, 1000)
