@@ -246,6 +246,16 @@ export class AuthService {
     return toUserProfile(user, await this.holder.findRoles(user.roles))
   }
 
+  /** The profiles of many users with one role query (the role lookup of `profileOf`, matched in memory). */
+  async profilesOf(users: UserInformation[]): Promise<UserProfile[]> {
+    const names = [...new Set(users.flatMap(user => user.roles))]
+    const roles = names.length > 0 ? await this.holder.findRoles(names) : []
+    return users.map((user) => {
+      const wanted = new Set(user.roles.map(name => name.toLowerCase()))
+      return toUserProfile(user, roles.filter(role => wanted.has(role.name.toLowerCase())))
+    })
+  }
+
   /** A new token for the user (`AuthHolder.generateLoginResult`), valid for `AUTH_EXPIRING_DURATION`. */
   async generateLoginResult(user: UserInformation, sessionId?: string): Promise<LoginResult> {
     const profile = await this.profileOf(user)

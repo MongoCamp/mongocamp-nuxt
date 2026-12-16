@@ -18,7 +18,7 @@ export function registerAdminRoutes(app: H3, context: MongocampContext): void {
     await auth.requireAdmin(event.req)
     const params = queryParams(event)
     const { items, info } = await auth.holder.allUsers(params.get('filter') ?? undefined, readPaging(params))
-    const profiles = await Promise.all(items.map(user => auth.profileOf(user)))
+    const profiles = await auth.profilesOf(items)
     return jsonResponse(profiles, { headers: paginationHeaders(info) })
   })
 
