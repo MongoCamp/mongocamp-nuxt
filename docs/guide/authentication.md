@@ -22,7 +22,7 @@ await isAuthenticated() // asks the server whether the token is still valid
 logout() // revokes the token on the server and clears the cookie
 ```
 
-- With `refreshToken: true`, a single interval per session calls `GET /auth/token/refresh` every `tokenRefreshInterval` ms and stores the new token. A `401` or `403` on refresh logs out.
+- With `refreshToken: true`, a single interval per session calls `GET /auth/token/refresh` every `tokenRefreshInterval` ms (default 30000, not while the tab is hidden, and at once when it is visible again) and stores the new token. A `401` or `403` on refresh logs out.
 - After a refresh the old token stays valid for `AUTH_REFRESH_GRACE_DURATION` (default 60 s), so requests already in flight still succeed.
 - Any `401` from any API call clears the session. A `403` (a missing grant) leaves the session alone.
 

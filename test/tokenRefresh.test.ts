@@ -32,6 +32,31 @@ describe('scheduleRefresh', () => {
     timer.stop()
   })
 
+  it('skips the tick of a hidden tab and refreshes when it is visible again', async () => {
+    const listeners = new Map<string, () => void>()
+    const doc = {
+      hidden: true,
+      addEventListener: (name: string, fn: () => void) => listeners.set(name, fn),
+      removeEventListener: (name: string) => listeners.delete(name),
+    }
+    vi.stubGlobal('document', doc)
+    try {
+      const { refresh, timer } = setup()
+      timer.start()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(refresh).not.toHaveBeenCalled()
+      doc.hidden = false
+      listeners.get('visibilitychange')?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(refresh).toHaveBeenCalledTimes(1)
+      timer.stop()
+      expect(listeners.size).toBe(0)
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('starts no timer on the server or when disabled', async () => {
     for (const options of [{ isClient: false }, { enabled: false }]) {
       const { state, refresh, timer } = setup(options)

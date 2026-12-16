@@ -22,7 +22,7 @@ export interface ModuleOptions {
   paginationSize?: number
   /** Refreshes the token of the session while the user is active (default false). */
   refreshToken?: boolean
-  /** Milliseconds between two token refreshes (default 5000, at least 5000). */
+  /** Milliseconds between two token refreshes (default 30000, at least 5000). A hidden tab skips the refresh and refreshes when it is visible again. */
   tokenRefreshInterval?: number
   /** Seconds the session cookie lives (default 30 days). */
   sessionMaxAge?: number
@@ -60,7 +60,7 @@ export default defineNuxtModule<ModuleOptions>({
   defaults: {
     paginationSize: 500,
     refreshToken: false,
-    tokenRefreshInterval: 5000,
+    tokenRefreshInterval: 30000,
     sessionMaxAge: 60 * 60 * 24 * 30, // 30 days
   },
 
@@ -88,8 +88,8 @@ export default defineNuxtModule<ModuleOptions>({
       options.paginationSize = 500
     }
     if (!options.tokenRefreshInterval || options.tokenRefreshInterval < 5000) {
-      logger.warn(`tokenRefreshInterval of ${options.tokenRefreshInterval} is below the minimum of 5000, falling back to 5000`)
-      options.tokenRefreshInterval = 5000
+      logger.warn(`tokenRefreshInterval of ${options.tokenRefreshInterval} is below the minimum of 5000, falling back to 30000`)
+      options.tokenRefreshInterval = 30000
     }
     if (!options.sessionMaxAge || options.sessionMaxAge <= 0) {
       options.sessionMaxAge = 60 * 60 * 24 * 30
