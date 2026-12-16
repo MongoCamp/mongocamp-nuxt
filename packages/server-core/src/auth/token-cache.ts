@@ -21,6 +21,9 @@ import type { UserInformation } from './model'
 /** How long a memory copy is trusted before the database is asked again (with `AUTH_CACHE_DB`). */
 export const RevalidateMs = 15_000
 
+/** How long the user of a revalidation is shared by the tokens of the same user (a local change clears it at once). */
+export const UserCacheMs = 5_000
+
 export const TokenCacheKeys = { token: 'token', validTo: 'validTo', userId: 'userId', sessionId: 'sessionId' } as const
 
 /** The database holds the SHA-256 of a token, not the token: whoever can read the collection cannot use the tokens. */
@@ -48,6 +51,8 @@ export class TokenCache {
   private readonly memory = new Map<string, MemoryEntry>()
   // tokens that were replaced by a refresh: token -> epoch millis from which they are no longer valid
   private readonly superseded = new Map<string, number>()
+  // users read for a revalidation, shared by all tokens of a user: userId -> user and the end of its lifetime
+  private readonly users = new Map<string, { user: UserInformation | undefined, until: number }>()
 
   constructor(
     private readonly database: MongocampDatabase,
@@ -152,7 +157,7 @@ export class TokenCache {
     }
     let user: UserInformation | undefined
     try {
-      user = await this.findUser(String(entry[TokenCacheKeys.userId]))
+      user = await this.cachedUser(String(entry[TokenCacheKeys.userId]))
     }
     catch {
       return cached.user
@@ -163,6 +168,17 @@ export class TokenCache {
     }
     cached.user = user
     cached.checkedAt = this.now()
+    return user
+  }
+
+  /** One `findUser` per user and `UserCacheMs`, however many tokens the user holds. */
+  private async cachedUser(userId: string): Promise<UserInformation | undefined> {
+    const hit = this.users.get(userId)
+    if (hit !== undefined && hit.until > this.now()) {
+      return hit.user
+    }
+    const user = await this.findUser(userId)
+    this.users.set(userId, { user, until: this.now() + UserCacheMs })
     return user
   }
 
@@ -207,6 +223,7 @@ export class TokenCache {
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so a user who changes the own password stays logged in. */
   async invalidateUserTokens(userId: string, keep?: string): Promise<void> {
+    this.users.delete(userId)
     for (const token of this.tokensOfUser(userId)) {
       if (token !== keep) {
         await this.invalidateToken(token)
@@ -222,6 +239,7 @@ export class TokenCache {
 
   /** A token holds a copy of its user (roles, api key) from the login; it is replaced when the user is changed. */
   refreshUserTokens(user: UserInformation): void {
+    this.users.delete(user.userId)
     for (const token of this.tokensOfUser(user.userId)) {
       this.memoryPut(token, user)
     }

@@ -171,6 +171,26 @@ describe('token cache', () => {
       expect(await reading.validateToken(token)).toBeUndefined()
     })
 
+    it('the revalidation reads the user once for all tokens of the user', async () => {
+      const users = new Map<string, UserInformation>([[user.userId, user]])
+      let reads = 0
+      const reading = new TokenCache(database, config, async (userId) => {
+        reads++
+        return users.get(userId)
+      }, now)
+      const issuer = newCache()
+      const tokens = [await newToken(issuer), await newToken(issuer)]
+      for (const token of tokens) {
+        await reading.validateToken(token)
+      }
+      reads = 0
+      clock += RevalidateMs + 1
+      for (const token of tokens) {
+        expect((await reading.validateToken(token))?.roles).toEqual(['adminRole'])
+      }
+      expect(reads).toBe(1)
+    })
+
     it('a token superseded on the issuing instance ends on the other one after its grace period', async () => {
       const { issuer, other, token } = await heldByOther()
       await issuer.supersede(token, 1000)
