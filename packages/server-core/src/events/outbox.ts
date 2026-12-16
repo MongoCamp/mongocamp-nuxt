@@ -125,15 +125,39 @@ export class Outbox {
     return entries.map(entry => entry._id)
   }
 
-  /** Claims an entry for this instance; false when another one has it (or it is gone). */
-  private async claim(id: ObjectId): Promise<boolean> {
+  private claims = 0
+
+  /**
+   * Claims entries for this instance with one write; answers the owner of this claim and whether all of the ids were claimed. The owner is
+   * unique per claim (the instance and a counter), so the entries this claim won are found again even when the same instance claims in
+   * parallel (`dispatch` and `dispatchLeft`).
+   */
+  private async claimMany(ids: ObjectId[]): Promise<{ owner: string, all: boolean }> {
     const now = new Date(this.now())
     const stale = new Date(now.getTime() - this.intervalMs)
-    const claimed = await this.collection.updateOne(
-      { _id: id, $or: [{ claimedAt: { $exists: false } }, { claimedAt: { $lt: stale } }] },
-      { $set: { claimedBy: this.instance, claimedAt: now } },
+    const owner = `${this.instance}:${++this.claims}`
+    const claimed = await this.collection.updateMany(
+      { _id: { $in: ids }, $or: [{ claimedAt: { $exists: false } }, { claimedAt: { $lt: stale } }] },
+      { $set: { claimedBy: owner, claimedAt: now } },
     )
-    return claimed.modifiedCount === 1
+    return { owner, all: claimed.modifiedCount === ids.length }
+  }
+
+  /** Publishes the stored entries a claim won (in the order of their writes) and deletes the published ones, also when a listener throws. */
+  private async publishClaimed(owner: string, ids: ObjectId[]): Promise<void> {
+    const entries = await this.collection.find({ _id: { $in: ids }, claimedBy: owner }).sort({ _id: 1 }).toArray()
+    const published: ObjectId[] = []
+    try {
+      for (const entry of entries) {
+        this.context.events.publish(entry.event, entry.payload as MongocampEvents[typeof entry.event])
+        published.push(entry._id)
+      }
+    }
+    finally {
+      if (published.length > 0) {
+        await this.collection.deleteMany({ _id: { $in: published }, claimedBy: owner })
+      }
+    }
   }
 
   /**
@@ -145,27 +169,15 @@ export class Outbox {
       publish.forEach(run => run())
       return
     }
-    const claimed = await Promise.all(ids.map(id => this.claim(id)))
+    const { owner, all } = await this.claimMany(ids)
     // the events without an entry (no listener at the time) and the claimed ones
-    if (claimed.every(Boolean)) {
+    if (all) {
       publish.forEach(run => run())
-      await this.collection.deleteMany({ _id: { $in: ids }, claimedBy: this.instance })
+      await this.collection.deleteMany({ _id: { $in: ids }, claimedBy: owner })
       return
     }
     // a rare race with a recovery of another instance: publish only the stored entries this instance claimed, from the database
-    for (const [index, id] of ids.entries()) {
-      if (claimed[index] === true) {
-        await this.publishStored(id)
-      }
-    }
-  }
-
-  private async publishStored(id: ObjectId): Promise<void> {
-    const entry = await this.collection.findOne({ _id: id, claimedBy: this.instance })
-    if (entry !== null) {
-      this.context.events.publish(entry.event, entry.payload as MongocampEvents[typeof entry.event])
-      await this.collection.deleteOne({ _id: id, claimedBy: this.instance })
-    }
+    await this.publishClaimed(owner, ids)
   }
 
   /** Publishes the entries older than the interval that nobody published (a crash after the commit), in the order of their writes. */
@@ -174,10 +186,9 @@ export class Outbox {
       try {
         const before = new Date(this.now() - this.intervalMs)
         const left = await this.collection.find({ createdAt: { $lt: before } }, { projection: { _id: 1 } }).sort({ _id: 1 }).limit(1000).toArray()
-        for (const { _id } of left) {
-          if (await this.claim(_id)) {
-            await this.publishStored(_id)
-          }
+        if (left.length > 0) {
+          const ids = left.map(entry => entry._id)
+          await this.publishClaimed((await this.claimMany(ids)).owner, ids)
         }
         if (left.length > 0) {
           this.context.logger.info(`[mongocamp] published ${left.length} events of the outbox that were left after a commit`)
