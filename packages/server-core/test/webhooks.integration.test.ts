@@ -1,7 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { MongoClient } from 'mongodb'
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { Collection, MongoClient } from 'mongodb'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { defineMongocampCollection, isInternalAddress, verifyWebhookSignature, webhooks } from '../src'
 import type { TestServer } from '../src/testing'
@@ -129,6 +129,34 @@ describe.runIf(await reachable())('webhooks', () => {
     const deliveries = await deliveriesOf<{ ok: boolean, status: number }>(created.id, 1)
     expect(deliveries[0]).toMatchObject({ ok: true, status: 200 })
     await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'DELETE' })
+  })
+
+  it('reads the documents of an event once for all webhooks with includeDocuments', async () => {
+    const ids: string[] = []
+    for (let index = 0; index < 3; index++) {
+      const created = await (await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['document:create'], collections: ['hook_notes'], includeDocuments: true }) })).json() as { id: string }
+      ids.push(created.id)
+    }
+    hook.received.length = 0
+    const original = Collection.prototype.find
+    let reads = 0
+    const spy = vi.spyOn(Collection.prototype, 'find').mockImplementation(function (this: Collection, ...args: Parameters<typeof original>) {
+      if (this.collectionName === 'hook_notes' && JSON.stringify(args[0] ?? {}).includes('$in')) {
+        reads++
+      }
+      return original.apply(this, args as never)
+    } as never)
+    try {
+      await server.admin.fetch('/mongodb/collections/hook_notes/documents', { method: 'PUT', body: JSON.stringify({ text: 'shared' }) })
+      await until(() => hook.received.length === 3)
+    }
+    finally {
+      spy.mockRestore()
+    }
+    expect(reads).toBe(1)
+    for (const received of hook.received) {
+      expect((JSON.parse(received.body) as { documents: Array<{ text: string }> }).documents[0]).toMatchObject({ text: 'shared' })
+    }
   })
 
   it('retries a delivery that failed, and switches a webhook off after failures in a row', async () => {

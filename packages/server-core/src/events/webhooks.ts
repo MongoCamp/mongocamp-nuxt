@@ -35,6 +35,8 @@ import type { EventName } from './bus'
 export const WebhooksCollection = 'webhooks'
 export const WebhookDeliveriesCollection = 'webhook_deliveries'
 export const WebhookJob = 'mongocamp.webhook'
+const DocumentCacheMs = 10_000
+const DocumentCacheMax = 100
 export const SignatureHeader = 'x-mongocamp-signature'
 
 export const WebhookEvents = ['document:create', 'document:update', 'document:delete', 'document:restore'] as const
@@ -236,6 +238,8 @@ export class Webhooks {
   stop(): void {
     clearInterval(this.timer)
     this.stops.splice(0).forEach(stop => stop())
+    this.documentCache.forEach(entry => clearTimeout(entry.timer))
+    this.documentCache.clear()
     this.handling = false
   }
 
@@ -310,6 +314,32 @@ export class Webhooks {
   }
 
   /** The current documents of the ids without secrets, fields with read rules and draft working copies (`includeDocuments`). */
+  private readonly documentCache = new Map<string, { documents: Promise<Document[]>, timer: NodeJS.Timeout }>()
+
+  /** `documentsOf` shared by the jobs of one event: N webhooks (and their quick retries) read the ids once. Entries expire after `DocumentCacheMs` and the cache is capped. */
+  private sharedDocumentsOf(job: WebhookJobPayload): Promise<Document[]> {
+    const key = JSON.stringify([job.event, job.collection, job.at, job.documentIds])
+    const cached = this.documentCache.get(key)
+    if (cached !== undefined) {
+      return cached.documents
+    }
+    const release = () => {
+      clearTimeout(this.documentCache.get(key)?.timer)
+      this.documentCache.delete(key)
+    }
+    const documents = this.documentsOf(job.collection, job.documentIds.map(reviveId))
+    documents.catch(release)
+    const timer = setTimeout(release, DocumentCacheMs)
+    timer.unref?.()
+    this.documentCache.set(key, { documents, timer })
+    if (this.documentCache.size > DocumentCacheMax) {
+      const oldest = this.documentCache.keys().next().value as string
+      clearTimeout(this.documentCache.get(oldest)?.timer)
+      this.documentCache.delete(oldest)
+    }
+    return documents
+  }
+
   private async documentsOf(collection: string, ids: unknown[]): Promise<Document[]> {
     const declared = this.context.collections.resolve(this.context, collection)
     const ruled = (declared?.fieldRules ?? []).filter(rule => rule.read !== undefined).map(rule => rule.path)
@@ -332,7 +362,7 @@ export class Webhooks {
       collection: job.collection,
       documentIds: job.documentIds.map(id => documentToJson({ id }, 'relaxed')['id']),
       at: job.at,
-      ...(webhook.includeDocuments === true ? { documents: await this.documentsOf(job.collection, job.documentIds.map(reviveId)) } : {}),
+      ...(webhook.includeDocuments === true ? { documents: await this.sharedDocumentsOf(job) } : {}),
     })
     const timestamp = Math.floor(Date.now() / 1000)
     const started = Date.now()
