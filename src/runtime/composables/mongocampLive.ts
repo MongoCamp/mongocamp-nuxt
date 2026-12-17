@@ -96,6 +96,8 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
   let stopped = true
   let pollDelay = options.pollInterval ?? 5000
   let polling = false
+  // a load that is not the latest one is dropped: a slower, earlier answer must not replace newer data
+  let seq = 0
 
   const setDocuments = (list: Record<string, unknown>[]): void => {
     documents.value = list
@@ -104,8 +106,12 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
 
   /** Loads the list; true when it changed (the list is not assigned when the result is the same). */
   const load = async (): Promise<boolean> => {
+    const mine = ++seq
     try {
       const loaded = await collection.find(options)
+      if (mine !== seq) {
+        return false
+      }
       error.value = null
       if (sameDocuments(documents.value, loaded)) {
         return false
@@ -114,6 +120,9 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
       return true
     }
     catch (caught) {
+      if (mine !== seq) {
+        return false
+      }
       error.value = caught as MongocampRequestError
       return false
     }

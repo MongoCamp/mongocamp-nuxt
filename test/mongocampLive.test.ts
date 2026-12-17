@@ -313,6 +313,81 @@ describe('useMongocampLive', () => {
       expect(documentApi.listDocuments.mock.calls.length).toBeLessThanOrEqual(5)
       failing.stop()
     })
+
+    it('a change resets the backed-off delay to the pollInterval, an unchanged poll doubles it again', async () => {
+      vi.useFakeTimers()
+      documentApi.listDocuments.mockResolvedValue([])
+      const live = useMongocampLive('live_orders', { pollInterval: 1000, immediate: false })
+      await live.start()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.status.value).toBe('polling')
+      // t=1000 and t=3000 are unchanged: the delay grows 1000 -> 2000 -> 4000, the next poll is at t=7000
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(3999)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(3)
+      documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada')])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(4)
+      expect(live.documents.value).toHaveLength(1)
+      // the change: the next poll is one interval later, not four
+      await vi.advanceTimersByTimeAsync(999)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(4)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(5)
+      // unchanged again: back to doubling from the interval (2000), not from the earlier 4000
+      await vi.advanceTimersByTimeAsync(1999)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(5)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(6)
+      live.stop()
+    })
+
+    it('a tab that is visible again resets the backed-off delay to the pollInterval', async () => {
+      vi.useFakeTimers()
+      documentApi.listDocuments.mockResolvedValue([])
+      const live = useMongocampLive('live_orders', { pollInterval: 1000, immediate: false })
+      await live.start()
+      await vi.advanceTimersByTimeAsync(3000)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(3)
+      setHidden(true)
+      setHidden(false)
+      // the load of the visible tab at once, then the interval (1000), not the backed-off 4000
+      await vi.advanceTimersByTimeAsync(0)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(4)
+      await vi.advanceTimersByTimeAsync(999)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(4)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(5)
+      live.stop()
+    })
+
+    // The reset of the delay by a live event (`apply`, mongocampLive.ts:132) cannot be reached while polling: polling starts only after a 501
+    // and no stream is open then, so that line is dead code.
+
+    it('a stale response of a slow visibility load does not overwrite a newer poll result', async () => {
+      vi.useFakeTimers()
+      let release!: (documents: unknown[]) => void
+      documentApi.listDocuments
+        .mockResolvedValueOnce([])
+        .mockImplementationOnce(async () => new Promise((resolve) => {
+          release = resolve
+        }))
+        .mockResolvedValue([wire(a, 'Ada', 2)])
+      const live = useMongocampLive('live_orders', { pollInterval: 1000, immediate: false })
+      await live.start()
+      await vi.advanceTimersByTimeAsync(500)
+      // a visibilitychange of an already visible tab: a slow load starts while the poll timer is still waiting
+      document.dispatchEvent(new Event('visibilitychange'))
+      await vi.advanceTimersByTimeAsync(500)
+      // the timer poll started later and has the newer data
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(3)
+      expect(live.documents.value[0]!.qty).toBe(2)
+      release([wire(a, 'Ada', 1)])
+      await vi.advanceTimersByTimeAsync(0)
+      expect(live.documents.value[0]!.qty).toBe(2)
+      live.stop()
+    })
   })
 
   it('keeps the documents shallow and replaces the list on a patch, so consumers react', async () => {
