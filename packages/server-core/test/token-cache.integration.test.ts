@@ -248,6 +248,44 @@ describe('token cache', () => {
       expect(reads).toBe(2)
     })
 
+    it('a user read of a revalidation that started before invalidateUserTokens is not cached', async () => {
+      let current: UserInformation = user
+      let reads = 0
+      let blocking = false
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const reading = new TokenCache(database, config, async () => {
+        reads++
+        const result = current
+        if (blocking) {
+          await gate
+        }
+        return result
+      }, now)
+      const issuer = newCache()
+      const tokens = [await newToken(issuer), await newToken(issuer)]
+      for (const token of tokens) {
+        await reading.validateToken(token)
+      }
+      reads = 0
+      blocking = true
+      clock += RevalidateMs + 1
+      const stale = reading.validateToken(tokens[0]!)
+      await vi.waitFor(() => expect(reads).toBe(1))
+      // the user is invalidated while the read is in flight (the other token is kept)
+      current = { ...user, roles: ['readerRole'] }
+      blocking = false
+      await reading.invalidateUserTokens(user.userId, tokens[1]!)
+      clock += RevalidateMs + 1
+      release()
+      await stale
+      // the stale result is not in the user cache: the next token reads the user again
+      expect((await reading.validateToken(tokens[1]!))?.roles).toEqual(['readerRole'])
+      expect(reads).toBe(2)
+    })
+
     it('keeps the memory copy when the revalidation cannot read the token or the user, and asks again with the next call', async () => {
       const users = new Map<string, UserInformation>([[user.userId, user]])
       let userReads = 0
@@ -291,6 +329,72 @@ describe('token cache', () => {
       await issuer.supersede(token, 1000)
       clock += RevalidateMs + 1
       expect(await other.validateToken(token)).toBeUndefined()
+    })
+  })
+
+  describe('first load of a token that is not in memory', () => {
+    function gated() {
+      const state = { reads: 0, blocking: true, release: () => {} }
+      const gate = new Promise<void>((resolve) => {
+        state.release = resolve
+      })
+      const reading = new TokenCache(database, config, async () => {
+        state.reads++
+        if (state.blocking) {
+          await gate
+        }
+        return user
+      }, now)
+      return { state, reading }
+    }
+
+    it('N parallel validations of one token read the database and the user once', async () => {
+      const { state, reading } = gated()
+      const token = await newToken(newCache())
+      const original = reading.collection.findOne.bind(reading.collection)
+      let finds = 0
+      Object.defineProperty(reading, 'collection', { get: () => ({ findOne: (...arguments_: Parameters<typeof original>) => (finds++, original(...arguments_)) }) })
+      const all = Promise.all(Array.from({ length: 8 }, () => reading.validateToken(token)))
+      await vi.waitFor(() => expect(state.reads).toBe(1))
+      state.release()
+      expect((await all).every(entry => entry?.userId === 'admin')).toBe(true)
+      expect(state.reads).toBe(1)
+      expect(finds).toBe(1)
+      // loaded into memory: no further read
+      expect(await reading.validateToken(token)).toBeDefined()
+      expect(finds).toBe(1)
+    })
+
+    it('does not cache a rejection: the next call reads again', async () => {
+      let reads = 0
+      const reading = new TokenCache(database, config, async () => {
+        if (++reads === 1) {
+          throw new Error('down')
+        }
+        return user
+      }, now)
+      const token = await newToken(newCache())
+      const results = await Promise.allSettled([reading.validateToken(token), reading.validateToken(token)])
+      expect(results.map(result => result.status)).toEqual(['rejected', 'rejected'])
+      expect(await reading.validateToken(token)).toBeDefined()
+      expect(reads).toBe(2)
+    })
+
+    it('an invalidation during the first load is not resurrected', async () => {
+      for (const invalidate of [
+        (cache: TokenCache, token: string) => cache.invalidateToken(token),
+        (cache: TokenCache) => cache.invalidateUserTokens(user.userId),
+      ]) {
+        const { state, reading } = gated()
+        const token = await newToken(newCache())
+        const loading = reading.validateToken(token)
+        await vi.waitFor(() => expect(state.reads).toBe(1))
+        await invalidate(reading, token)
+        state.release()
+        await loading
+        // not written to memory afterwards, and gone from the database
+        expect(await reading.validateToken(token)).toBeUndefined()
+      }
     })
   })
 })

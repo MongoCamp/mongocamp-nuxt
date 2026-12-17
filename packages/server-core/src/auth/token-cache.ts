@@ -93,6 +93,9 @@ export class TokenCache {
 
   // reads of a user in progress, shared by the concurrent revalidations of its tokens
   private readonly inflight = new Map<string, Promise<UserInformation | undefined>>()
+  // first loads of a token in progress (token -> user), and a counter of the invalidations of users and sessions that a load compares
+  private readonly loading = new Map<string, Promise<UserInformation | undefined>>()
+  private invalidations = 0
 
   constructor(
     private readonly database: MongocampDatabase,
@@ -211,6 +214,23 @@ export class TokenCache {
     if (cached !== undefined) {
       return this.now() - cached.checkedAt < RevalidateMs ? cached.user : this.revalidate(token, cached)
     }
+    // concurrent first loads of one token share one read; a load that was invalidated meanwhile (token forgotten, user or session
+    // changed) is not written to memory, a rejection is never shared afterwards
+    const pending = this.loading.get(token)
+    if (pending !== undefined) {
+      return pending
+    }
+    const epoch = this.invalidations
+    const load: Promise<UserInformation | undefined> = this.load(token, () => this.loading.get(token) === load && this.invalidations === epoch).finally(() => {
+      if (this.loading.get(token) === load) {
+        this.loading.delete(token)
+      }
+    })
+    this.loading.set(token, load)
+    return load
+  }
+
+  private async load(token: string, current: () => boolean): Promise<UserInformation | undefined> {
     const entry = await this.collection.findOne(tokenFilter(token))
     if (!entry) {
       return undefined
@@ -221,7 +241,7 @@ export class TokenCache {
       return undefined
     }
     const user = await this.findUser(String(entry[TokenCacheKeys.userId]))
-    if (user) {
+    if (user && current()) {
       this.memoryPut(token, user, typeof entry[TokenCacheKeys.sessionId] === 'string' ? entry[TokenCacheKeys.sessionId] as string : undefined)
     }
     return user
@@ -332,6 +352,7 @@ export class TokenCache {
   /** Removes the token from memory, the database is the caller's concern. */
   private forget(token: string): void {
     this.superseded.delete(token)
+    this.loading.delete(token)
     this.memoryRemove(token)
   }
 
@@ -339,6 +360,7 @@ export class TokenCache {
   async invalidateUserTokens(userId: string, keep?: string): Promise<void> {
     this.users.delete(userId)
     this.inflight.delete(userId)
+    this.invalidations++
     for (const token of this.tokensOfUser(userId)) {
       if (token !== keep) {
         this.forget(token)
@@ -356,6 +378,7 @@ export class TokenCache {
   refreshUserTokens(user: UserInformation): void {
     this.users.delete(user.userId)
     this.inflight.delete(user.userId)
+    this.invalidations++
     for (const token of this.tokensOfUser(user.userId)) {
       this.memoryPut(token, user)
     }
@@ -406,6 +429,7 @@ export class TokenCache {
     if (sessionIds.length === 0) {
       return
     }
+    this.invalidations++
     for (const sessionId of sessionIds) {
       for (const token of [...this.bySession.get(sessionId) ?? []]) {
         this.forget(token)
