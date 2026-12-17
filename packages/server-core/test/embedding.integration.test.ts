@@ -38,8 +38,14 @@ async function until(check: () => boolean | Promise<boolean>, timeoutMs = 15_000
 /** A fake embedder: the vector is [length of the text, number of lines, 1]; it can fail on demand. */
 const calls: string[][] = []
 let failures = 0
+let during: (() => Promise<void>) | undefined
 const embed = (texts: string[]) => {
   calls.push(texts)
+  if (during !== undefined) {
+    const run = during
+    during = undefined
+    return run().then(() => texts.map(text => [text.length, text.split('\n').length, 1]))
+  }
   if (failures > 0) {
     failures -= 1
     throw new Error('embedding service down')
@@ -130,5 +136,28 @@ describe.runIf(await reachable())('embeddings', () => {
     expect(await backfillEmbeddings(server.core.context, 'articles', done => progress.push(done))).toBe(2300)
     expect(await db.collection('articles').countDocuments({ embedding: { $exists: false } })).toBe(0)
     expect(progress.at(-1)).toBe(2300)
+  }, 60_000)
+
+  it('backfill picks up documents inserted while it pages, if they are above the resume point, and embeds nothing twice', async () => {
+    const db = server.core.context.database.db()
+    await db.collection('articles').deleteMany({})
+    await db.collection('articles').insertMany(Array.from({ length: 2100 }, (_, index) => ({ title: `early ${index}`, tags: [], views: 0 })))
+    calls.length = 0
+    // during the first embedding: 50 new documents (ids above everything seen) and one with an id below the resume point
+    during = async () => {
+      await db.collection('articles').insertMany(Array.from({ length: 50 }, (_, index) => ({ title: `late ${index}`, tags: [], views: 0 })))
+      await db.collection('articles').insertOne({ _id: new ObjectId('000000000000000000000001'), title: 'below', tags: [], views: 0 })
+    }
+    expect(await backfillEmbeddings(server.core.context, 'articles')).toBe(2150)
+    const texts = calls.flat()
+    expect(texts).toHaveLength(2150)
+    expect(new Set(texts).size).toBe(2150)
+    expect(texts.filter(text => text.startsWith('late '))).toHaveLength(50)
+    // the one below the resume point is not seen by this run, the next run embeds just that one
+    expect(texts).not.toContain('below')
+    expect(await db.collection('articles').countDocuments({ embedding: { $exists: false } })).toBe(1)
+    calls.length = 0
+    expect(await backfillEmbeddings(server.core.context, 'articles')).toBe(1)
+    expect(calls.flat()).toEqual(['below'])
   }, 60_000)
 })
