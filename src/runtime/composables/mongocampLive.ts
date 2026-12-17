@@ -55,7 +55,8 @@ function sameValue(x: unknown, y: unknown): boolean {
 }
 
 /** Same ids in the same order; a version marker (`updatedAt` / `_rev`) present on both decides, else the documents are compared structurally. */
-function sameDocuments(current: Record<string, unknown>[], next: Record<string, unknown>[]): boolean {
+/** Exported for the microbenchmarks (`bench/live.bench.ts`), not part of the public API. */
+export function sameDocuments(current: Record<string, unknown>[], next: Record<string, unknown>[]): boolean {
   return current.length === next.length && current.every((document, index) => {
     const other = next[index]!
     if (documentId(document) !== documentId(other)) {

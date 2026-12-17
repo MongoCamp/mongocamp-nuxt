@@ -1,0 +1,70 @@
+{
+  "node": "v26.14.0",
+  "date": "2026-12-17",
+  "benchmarks": {
+    "json: documentToJson + convertedJsonResponse (Response), page of 100": {
+      "meanNs": 480581,
+      "opsPerSec": 2081
+    },
+    "json: documentToJson + convertedJsonResponse (Response), page of 1000": {
+      "meanNs": 4825496,
+      "opsPerSec": 207
+    },
+    "json: documentToJson + convertedJsonResponse body, page of 100": {
+      "meanNs": 474016,
+      "opsPerSec": 2110
+    },
+    "json: documentToJson + convertedJsonResponse body, page of 1000": {
+      "meanNs": 4810111,
+      "opsPerSec": 208
+    },
+    "json: jsonResponse (stringifyJson with replacer), converted page of 100": {
+      "meanNs": 248754,
+      "opsPerSec": 4020
+    },
+    "live: sameDocuments, 1000 documents with updatedAt (equal)": {
+      "meanNs": 213448,
+      "opsPerSec": 4685
+    },
+    "live: sameDocuments, 1000 documents without updatedAt (equal, structural)": {
+      "meanNs": 749083,
+      "opsPerSec": 1335
+    },
+    "live: sameDocuments, 1000 documents without updatedAt (last one differs)": {
+      "meanNs": 742479,
+      "opsPerSec": 1347
+    },
+    "rate-limit: MemoryRateLimitStore.hit, 1000 keys, 15m window": {
+      "meanNs": 221,
+      "opsPerSec": 4524887
+    },
+    "token-cache: fill 100k then sweep of 100k expired entries": {
+      "meanNs": 49199671,
+      "opsPerSec": 20
+    },
+    "token-cache: invalidateUserTokens + 10 saveToken, 100k entries": {
+      "meanNs": 10578,
+      "opsPerSec": 94536
+    },
+    "token-cache: LRU eviction churn, saveToken over maxEntries 10k": {
+      "meanNs": 5902,
+      "opsPerSec": 169434
+    },
+    "token-cache: tokensOfUser, 100k entries": {
+      "meanNs": 314,
+      "opsPerSec": 3184713
+    },
+    "token-cache: validateToken memory hit, 100k entries": {
+      "meanNs": 631,
+      "opsPerSec": 1584786
+    },
+    "token-cache: validateToken memory hit, 10k entries": {
+      "meanNs": 362,
+      "opsPerSec": 2762431
+    },
+    "webhooks: find(id), 1000 webhooks": {
+      "meanNs": 21,
+      "opsPerSec": 47619048
+    }
+  }
+}

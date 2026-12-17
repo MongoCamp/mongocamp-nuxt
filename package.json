@@ -59,7 +59,9 @@
     "codegen:check": "pnpm codegen && git diff --exit-code -- src/runtime/api packages/server-core/src/generated",
     "typecheck": "vue-tsc --noEmit && vue-tsc -b playground --noEmit && vue-tsc -b docs/tutorial/app --noEmit && pnpm -r typecheck",
     "test:contract:coverage": "vitest run --config vitest.contract.config.ts --coverage",
-    "test:e2e": "vitest run --project e2e"
+    "test:e2e": "vitest run --project e2e",
+    "bench": "vitest bench --run --config vitest.bench.config.ts",
+    "bench:compare": "node scripts/bench-compare.mjs"
   },
   "dependencies": {
     "@nuxt/devtools-kit": "^4.3.0",
