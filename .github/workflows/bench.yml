@@ -1,0 +1,119 @@
+name: bench
+
+# performance regression guard: HEAD is compared with the base of the same change, measured on the same runner in the same job
+# (absolute numbers of different machines are not comparable, bench/baseline.json is for local comparisons only)
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "brain/**"
+      - "docs/**"
+  workflow_dispatch:
+
+concurrency:
+  group: bench-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: npm i -g --force corepack && corepack enable
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - run: pnpm install
+      # generates .nuxt/tsconfig.json, which the benchmark transform needs
+      - run: npm run dev:prepare
+
+      # the benchmarks are pure CPU: no MongoDB needed
+      - name: Determine base
+        id: base
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD~1 2>/dev/null || true)"
+          fi
+          if [ -z "$base" ]; then
+            echo "::notice::no base commit found, skipping the benchmark comparison"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "base $base"
+            echo "sha=$base" >> "$GITHUB_OUTPUT"
+          fi
+
+      # measures the base in a git worktree outside the checkout; exit 3: the base has no bench setup yet
+      - name: Benchmark base
+        id: measure-base
+        if: steps.base.outputs.skip != 'true'
+        run: |
+          status=0
+          node scripts/bench-vs-ref.mjs "${{ steps.base.outputs.sha }}" "$RUNNER_TEMP/base.json" || status=$?
+          if [ "$status" = 3 ]; then
+            echo "::notice::the base has no benchmark setup, skipping the benchmark comparison"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif [ "$status" != 0 ]; then
+            exit "$status"
+          fi
+
+      - name: Benchmark head and compare
+        if: steps.base.outputs.skip != 'true' && steps.measure-base.outputs.skip != 'true'
+        run: |
+          base="$RUNNER_TEMP/base.json"
+          head="$RUNNER_TEMP/head.json"
+          compare() {
+            pnpm --silent bench:compare --current="$head" --baseline="$base" --threshold=30 --markdown > "$RUNNER_TEMP/table.md"
+          }
+          summary() {
+            { echo "### $1"; echo; cat "$RUNNER_TEMP/table.md"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          }
+          pnpm bench:compare --output="$head"
+          status=0
+          compare || status=$?
+          if [ "$status" = 0 ]; then
+            summary "Benchmarks vs base ${{ steps.base.outputs.sha }}"
+            exit 0
+          fi
+          # exit 1: regression; anything else (2: unreadable input, ...) is a real failure
+          [ "$status" = 1 ] || exit "$status"
+          summary "Benchmarks vs base: regression, first run"
+          # one rerun of the head measurement only (noise on shared runners); the base is not measured again
+          echo "::warning::regression in the first run, measuring head once more"
+          pnpm bench:compare --output="$head"
+          status=0
+          compare || status=$?
+          if [ "$status" = 0 ]; then
+            summary "Benchmarks vs base: second run passed (first run regressed, see above)"
+            exit 0
+          fi
+          [ "$status" = 1 ] || exit "$status"
+          summary "Benchmarks vs base: regression confirmed by the second run"
+          echo "::error::benchmark regression above 30% against the base. If the slowdown is intended, say so in the PR and raise the threshold or update bench/baseline.json deliberately."
+          exit 1
+
+      - uses: actions/upload-artifact@v5
+        if: always() && steps.measure-base.outputs.skip != 'true' && steps.base.outputs.skip != 'true'
+        with:
+          name: bench-results
+          path: |
+            ${{ runner.temp }}/base.json
+            ${{ runner.temp }}/head.json
+          if-no-files-found: ignore
