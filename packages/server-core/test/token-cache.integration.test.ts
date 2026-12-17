@@ -4,6 +4,7 @@ import type { UserInformation } from '../src/auth/model'
 import { hashToken, RevalidateMs, TokenCache, type TokenCacheOptions } from '../src/auth/token-cache'
 import { ConfigStore } from '../src/config/store'
 import { MongocampDatabase } from '../src/database'
+import { gatedUserRead } from './helpers/gated-user-read'
 
 // ported from mongocamp-server `tests/TokenCacheSuite.scala`, with a clock of its own instead of sleeping
 
@@ -403,28 +404,43 @@ describe('token cache', () => {
         return Promise.all(Array.from({ length: count }, () => newToken(issuer)))
       }
 
+      // the loads join the shared user read only after their own token lookup: a gate that opens once all lookups finished makes the overlap
+      // independent of the speed of the database (see helpers/gated-user-read.ts)
+      function gatedByLookups() {
+        const gate = gatedUserRead()
+        const state = { reads: 0 }
+        const reading = new TokenCache(database, config, async () => {
+          state.reads++
+          await gate.wait()
+          return user
+        }, now)
+        return { gate, state, reading }
+      }
+
       it('50 parallel first loads of different tokens read the user once; a later wave reads again', async () => {
-        const { state, reading } = gated()
+        const { gate, state, reading } = gatedByLookups()
         const tokens = await tokensOfUser(50)
+        gate.arm(reading.collection, tokens.length)
         const first = Promise.all(tokens.map(token => reading.validateToken(token)))
-        await vi.waitFor(() => expect(state.reads).toBe(1))
-        state.release()
-        expect((await first).every(entry => entry?.userId === 'admin')).toBe(true)
+        expect((await Promise.all([first, gate.wait()]))[0].every(entry => entry?.userId === 'admin')).toBe(true)
         expect(state.reads).toBe(1)
-        // no TTL: after the first wave settled, the next first loads read the user again
+        // no TTL: after the first wave settled, the next first loads read the user again (the gate is open)
         const second = await tokensOfUser(1)
-        state.blocking = false
         expect((await Promise.all(second.map(token => reading.validateToken(token)))).every(entry => entry !== undefined)).toBe(true)
         expect(state.reads).toBe(2)
       })
 
       it('an invalidation during the shared read prevents caching, and a later load does not join it', async () => {
-        const { state, reading } = gated()
+        const { gate, state, reading } = gatedByLookups()
         const tokens = await tokensOfUser(3)
+        // the gate stays closed after the lookups: all 3 loads have joined the one read when the user is invalidated
+        gate.arm(reading.collection, tokens.length, { autoRelease: false })
         const loading = Promise.all(tokens.map(token => reading.validateToken(token)))
-        await vi.waitFor(() => expect(state.reads).toBe(1))
+        loading.catch(() => undefined)
+        await gate.joined
+        expect(state.reads).toBe(1)
         await reading.invalidateUserTokens(user.userId)
-        state.release()
+        gate.release()
         await loading
         const inner = reading as unknown as { memory: Map<string, unknown>, users: Map<string, unknown> }
         expect(inner.memory.size).toBe(0)

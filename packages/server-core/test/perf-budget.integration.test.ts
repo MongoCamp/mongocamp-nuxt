@@ -14,6 +14,7 @@ import { Outbox } from '../src/events/outbox'
 import { RateLimitsCollection } from '../src/http/rate-limit'
 import { listBackups, runBackup } from '../src/jobs/backup'
 import { createMongocampTestServer, TestAdmin } from '../src/testing'
+import { gatedUserRead, type UserReadGate } from './helpers/gated-user-read'
 
 // Call-count budgets: how many database round trips the hot paths make. No timing, only counts of driver calls; a change that adds a round
 // trip fails here. A budget is changed on purpose (see brain/codebase/performance.md, "Call-count budgets"), not to make a test green.
@@ -186,10 +187,10 @@ describe.runIf(await reachable())('call-count budgets', () => {
       let clock = Date.now()
       let findUser = 0
       // while set, a user read waits for it: the first loads of the 50 tokens all join the one shared read before it finishes
-      let gate: Promise<void> | undefined
+      let gate: UserReadGate | undefined
       const newCache = () => new TokenCache(database, config, async () => {
         findUser += 1
-        await gate
+        await gate?.wait()
         return user
       }, () => clock)
       const cache = newCache()
@@ -207,37 +208,12 @@ describe.runIf(await reachable())('call-count budgets', () => {
       // not in memory (another instance): the concurrent first loads of the tokens of one user share ONE findUser
       const other = newCache()
       findUser = 0
-      let release!: () => void
-      gate = new Promise<void>((resolve) => {
-        release = resolve
-      })
-      // count the token lookups that have FINISHED: a load joins the shared user read right after its own findOne (TokenCache.load -> firstUser)
-      const tokenCollection = other.collection
-      const originalFindOne = Collection.prototype.findOne
-      let lookups = 0
-      vi.spyOn(Collection.prototype, 'findOne').mockImplementation(function (this: Collection, ...args: unknown[]) {
-        const result = (originalFindOne as (...a: unknown[]) => Promise<unknown>).apply(this, args)
-        if (this.dbName === tokenCollection.dbName && this.collectionName === tokenCollection.collectionName) {
-          void result.finally(() => {
-            lookups += 1
-          }).catch(() => undefined)
-        }
-        return result
-      } as never)
+      // the gate opens when the 50 token lookups have FINISHED (a load joins the shared user read right after its own findOne) and one more
+      // macrotask turn passed
+      gate = gatedUserRead()
+      gate.arm(other.collection, tokens.length)
       const loading = Promise.all(tokens.map(token => other.validateToken(token)))
-      const deadline = Date.now() + 10_000
-      while (lookups < tokens.length) {
-        if (Date.now() > deadline) {
-          release()
-          await loading.catch(() => undefined)
-          throw new Error(`only ${lookups} of ${tokens.length} token lookups finished within 10 s`)
-        }
-        await new Promise(resolve => setImmediate(resolve))
-      }
-      // one more macrotask turn: the continuations of the loads (firstUser) have run
-      await new Promise(resolve => setImmediate(resolve))
-      release()
-      const loaded = await loading
+      const [loaded] = await Promise.all([loading, gate.wait()])
       expect(loaded.every(result => result !== undefined)).toBe(true)
       expect(findUser).toBe(1)
       gate = undefined
