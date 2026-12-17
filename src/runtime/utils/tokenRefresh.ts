@@ -32,16 +32,30 @@ export interface TokenRefresh {
   tick: () => Promise<void>
 }
 
+// same values as the clamp of the module (src/module.ts), which cannot be imported here
+const MinIntervalMs = 5000
+const DefaultIntervalMs = 30000
+
 const isHidden = () => typeof document !== 'undefined' && document.hidden
 
 export function scheduleRefresh(options: TokenRefreshOptions): TokenRefresh {
+  // the refresh that runs now: a tick or a visibilitychange during it reuses it (refresh tokens rotate, a second call would reuse the old one)
+  let inFlight: Promise<void> | undefined
   const refreshNow = async () => {
-    try {
-      await options.refresh()
+    if (inFlight) {
+      return inFlight
     }
-    catch (error) {
-      await options.onError(error)
-    }
+    inFlight = (async () => {
+      try {
+        await options.refresh()
+      }
+      catch (error) {
+        await options.onError(error)
+      }
+    })().finally(() => {
+      inFlight = undefined
+    })
+    return inFlight
   }
   // a hidden tab does not refresh, it does when it becomes visible again
   const tick = async () => {
@@ -59,7 +73,7 @@ export function scheduleRefresh(options: TokenRefreshOptions): TokenRefresh {
   }
   const start = () => {
     if (options.isClient && options.enabled && options.state.timer === undefined) {
-      options.state.timer = setInterval(() => void tick(), options.intervalMs)
+      options.state.timer = setInterval(() => void tick(), Number.isFinite(options.intervalMs) && options.intervalMs >= MinIntervalMs ? options.intervalMs : DefaultIntervalMs)
       if (typeof document !== 'undefined') {
         const onVisible = () => void tick()
         document.addEventListener('visibilitychange', onVisible)
