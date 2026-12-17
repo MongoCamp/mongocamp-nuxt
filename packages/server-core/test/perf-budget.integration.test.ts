@@ -185,8 +185,11 @@ describe.runIf(await reachable())('call-count budgets', () => {
       const user: UserInformation = { userId: 'perf', password: 'x', apiKey: null, roles: ['adminRole'] }
       let clock = Date.now()
       let findUser = 0
+      // while set, a user read waits for it: the first loads of the 50 tokens all join the one shared read before it finishes
+      let gate: Promise<void> | undefined
       const newCache = () => new TokenCache(database, config, async () => {
         findUser += 1
+        await gate
         return user
       }, () => clock)
       const cache = newCache()
@@ -201,12 +204,43 @@ describe.runIf(await reachable())('call-count budgets', () => {
       const results = await Promise.all(tokens.map(token => cache.validateToken(token)))
       expect(results.every(result => result !== undefined)).toBe(true)
       expect(findUser).toBe(1)
-      // not in memory (another instance): a first load reads the user itself, 1 findUser per token is the bound
+      // not in memory (another instance): the concurrent first loads of the tokens of one user share ONE findUser
       const other = newCache()
       findUser = 0
-      const loaded = await Promise.all(tokens.map(token => other.validateToken(token)))
+      let release!: () => void
+      gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      // count the token lookups that have FINISHED: a load joins the shared user read right after its own findOne (TokenCache.load -> firstUser)
+      const tokenCollection = other.collection
+      const originalFindOne = Collection.prototype.findOne
+      let lookups = 0
+      vi.spyOn(Collection.prototype, 'findOne').mockImplementation(function (this: Collection, ...args: unknown[]) {
+        const result = (originalFindOne as (...a: unknown[]) => Promise<unknown>).apply(this, args)
+        if (this.dbName === tokenCollection.dbName && this.collectionName === tokenCollection.collectionName) {
+          void result.finally(() => {
+            lookups += 1
+          }).catch(() => undefined)
+        }
+        return result
+      } as never)
+      const loading = Promise.all(tokens.map(token => other.validateToken(token)))
+      const deadline = Date.now() + 10_000
+      while (lookups < tokens.length) {
+        if (Date.now() > deadline) {
+          release()
+          await loading.catch(() => undefined)
+          throw new Error(`only ${lookups} of ${tokens.length} token lookups finished within 10 s`)
+        }
+        await new Promise(resolve => setImmediate(resolve))
+      }
+      // one more macrotask turn: the continuations of the loads (firstUser) have run
+      await new Promise(resolve => setImmediate(resolve))
+      release()
+      const loaded = await loading
       expect(loaded.every(result => result !== undefined)).toBe(true)
-      expect(findUser).toBeLessThanOrEqual(50)
+      expect(findUser).toBe(1)
+      gate = undefined
       // validating the same tokens again (all in memory, fresh) reads nothing
       findUser = 0
       await Promise.all(tokens.map(token => other.validateToken(token)))
@@ -291,7 +325,10 @@ describe.runIf(await reachable())('call-count budgets', () => {
       expect(await listBackups(server.core.context)).toHaveLength(2)
       // the ids: one distinct (the manifests are read by filename, with find().limit(1).next())
       expect(driver.count('distinct')).toBe(1)
-      const filesLists = toArray.mock.contexts.filter(context => /\.files$/.test((context as unknown as { namespace: { collection: string } }).namespace.collection))
+      const filesLists = toArray.mock.contexts.filter((context) => {
+        const { db, collection } = (context as unknown as { namespace: { db: string, collection: string } }).namespace
+        return db === server.core.queue.collection.dbName && /backups\.files$/.test(collection)
+      })
       expect(filesLists).toHaveLength(0)
     }
     finally {
