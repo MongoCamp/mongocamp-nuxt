@@ -191,6 +191,101 @@ describe('token cache', () => {
       expect(reads).toBe(1)
     })
 
+    it('the parallel revalidation of several tokens of one user reads the user once', async () => {
+      let reads = 0
+      const reading = new TokenCache(database, config, async (userId) => {
+        reads++
+        await new Promise(resolve => setTimeout(resolve, 10))
+        return userId === user.userId ? user : undefined
+      }, now)
+      const issuer = newCache()
+      const tokens = [await newToken(issuer), await newToken(issuer), await newToken(issuer)]
+      for (const token of tokens) {
+        await reading.validateToken(token)
+      }
+      reads = 0
+      clock += RevalidateMs + 1
+      const users = await Promise.all(tokens.map(token => reading.validateToken(token)))
+      expect(users.every(entry => entry?.userId === 'admin')).toBe(true)
+      expect(reads).toBe(1)
+    })
+
+    it('a user read that started before a refresh of the user is not cached', async () => {
+      let current: UserInformation = user
+      let reads = 0
+      let blocking = false
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const reading = new TokenCache(database, config, async () => {
+        reads++
+        const result = current
+        if (blocking) {
+          await gate
+        }
+        return result
+      }, now)
+      const issuer = newCache()
+      const tokens = [await newToken(issuer), await newToken(issuer)]
+      for (const token of tokens) {
+        await reading.validateToken(token)
+      }
+      reads = 0
+      blocking = true
+      clock += RevalidateMs + 1
+      const stale = reading.validateToken(tokens[0]!)
+      await vi.waitFor(() => expect(reads).toBe(1))
+      // the user changes while the read is in flight
+      current = { ...user, roles: ['readerRole'] }
+      blocking = false
+      reading.refreshUserTokens(current)
+      clock += RevalidateMs + 1
+      release()
+      expect((await stale)?.roles).toEqual(['adminRole'])
+      // the stale result is not in the user cache: the next token reads the user again
+      expect((await reading.validateToken(tokens[1]!))?.roles).toEqual(['readerRole'])
+      expect(reads).toBe(2)
+    })
+
+    it('keeps the memory copy when the revalidation cannot read the token or the user, and asks again with the next call', async () => {
+      const users = new Map<string, UserInformation>([[user.userId, user]])
+      let userReads = 0
+      let userFails = false
+      const reading = new TokenCache(database, config, async (userId) => {
+        userReads++
+        if (userFails) {
+          throw new Error('user lookup down')
+        }
+        return users.get(userId)
+      }, now)
+      const token = await newToken(newCache())
+      expect((await reading.validateToken(token))?.roles).toEqual(['adminRole'])
+      users.set(user.userId, { ...user, roles: ['readerRole'] })
+
+      // the token read throws: fail-open, still the old roles
+      const collection = reading.collection
+      vi.spyOn(reading, 'collection', 'get').mockReturnValue(collection)
+      const findOne = vi.spyOn(collection, 'findOne').mockRejectedValueOnce(new Error('database down'))
+      clock += RevalidateMs + 1
+      expect((await reading.validateToken(token))?.roles).toEqual(['adminRole'])
+      expect(findOne).toHaveBeenCalledTimes(1)
+      // the next call retries (checkedAt did not move) and gets the new roles
+      expect((await reading.validateToken(token))?.roles).toEqual(['readerRole'])
+      expect(findOne).toHaveBeenCalledTimes(2)
+
+      // the user read throws: fail-open too, and the next call retries
+      users.set(user.userId, { ...user, roles: ['otherRole'] })
+      userFails = true
+      clock += RevalidateMs + 1 + 60_000
+      userReads = 0
+      expect((await reading.validateToken(token))?.roles).toEqual(['readerRole'])
+      expect(userReads).toBe(1)
+      userFails = false
+      expect((await reading.validateToken(token))?.roles).toEqual(['otherRole'])
+      expect(userReads).toBe(2)
+    })
+
     it('a token superseded on the issuing instance ends on the other one after its grace period', async () => {
       const { issuer, other, token } = await heldByOther()
       await issuer.supersede(token, 1000)
