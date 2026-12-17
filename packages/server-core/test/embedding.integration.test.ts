@@ -121,4 +121,14 @@ describe.runIf(await reachable())('embeddings', () => {
     expect(await db.collection('articles').countDocuments({ embedding: { $exists: false } })).toBe(0)
     expect(await backfillEmbeddings(server.core.context, 'articles')).toBe(0)
   })
+
+  it('backfills a collection of more than one page of ids', async () => {
+    const db = server.core.context.database.db()
+    await db.collection('articles').deleteMany({})
+    await db.collection('articles').insertMany(Array.from({ length: 2300 }, (_, index) => ({ title: `bulk ${index}`, tags: [], views: 0 })))
+    const progress: number[] = []
+    expect(await backfillEmbeddings(server.core.context, 'articles', done => progress.push(done))).toBe(2300)
+    expect(await db.collection('articles').countDocuments({ embedding: { $exists: false } })).toBe(0)
+    expect(progress.at(-1)).toBe(2300)
+  }, 60_000)
 })

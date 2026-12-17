@@ -202,14 +202,21 @@ export async function backfillEmbeddings(context: MongocampContext, collection: 
   const target = collectionOf(context.database, collection)
   let embedded = 0
   let batch: unknown[] = []
-  for await (const document of target.find({}, { projection: { _id: 1 } })) {
-    batch.push(document['_id'])
-    if (batch.length >= embedding.batchSize * 4) {
-      embedded += await embedDocuments(context, collection, embedding, batch)
-      onProgress?.(embedded)
-      batch = []
+  // pages by _id from the last one seen: no cursor stays open while the batches are embedded
+  let last: unknown
+  let page: Document[]
+  do {
+    page = await target.find((last === undefined ? {} : { _id: { $gt: last } }) as Document, { projection: { _id: 1 }, sort: { _id: 1 }, limit: 1000 }).toArray()
+    for (const document of page) {
+      batch.push(document['_id'])
+      last = document['_id']
+      if (batch.length >= embedding.batchSize * 4) {
+        embedded += await embedDocuments(context, collection, embedding, batch)
+        onProgress?.(embedded)
+        batch = []
+      }
     }
-  }
+  } while (page.length === 1000)
   if (batch.length > 0) {
     embedded += await embedDocuments(context, collection, embedding, batch)
     onProgress?.(embedded)
