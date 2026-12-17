@@ -2215,7 +2215,7 @@ export interface paths {
         head?: never;
         /**
          * Change a webhook
-         * @description 3.0.0, administrators: url, events, collections, active, includeDocuments; switched on again, its failures start over.
+         * @description 3.0.0, administrators: url, events, collections, active, includeDocuments, timeoutMs; switched on again, its failures start over.
          */
         patch: operations["updateWebhook"];
         trace?: never;
@@ -2851,6 +2851,11 @@ export interface components {
             collections?: string[];
             active: boolean;
             includeDocuments: boolean;
+            /**
+             * Format: int32
+             * @description time for the answer of the receiver; WEBHOOKS_TIMEOUT when absent
+             */
+            timeoutMs?: number;
             /** Format: int32 */
             failures: number;
             /** Format: date-time */
@@ -2869,6 +2874,11 @@ export interface components {
             collections?: string[];
             active?: boolean;
             includeDocuments?: boolean;
+            /**
+             * Format: int32
+             * @description time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent
+             */
+            timeoutMs?: number;
         };
         /** WebhookDelivery */
         WebhookDelivery: {

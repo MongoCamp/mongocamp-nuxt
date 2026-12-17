@@ -37,6 +37,9 @@ export const WebhookDeliveriesCollection = 'webhook_deliveries'
 export const WebhookJob = 'mongocamp.webhook'
 const DocumentCacheMs = 10_000
 const DocumentCacheMax = 100
+/** The bounds of the answer time of one webhook (`timeoutMs`), in milliseconds. */
+export const WebhookTimeoutMin = 100
+export const WebhookTimeoutMax = 60_000
 export const SignatureHeader = 'x-mongocamp-signature'
 
 export const WebhookEvents = ['document:create', 'document:update', 'document:delete', 'document:restore'] as const
@@ -53,6 +56,8 @@ export interface WebhookDefinition {
   active: boolean
   /** Send the current documents along (default false: ids only). */
   includeDocuments?: boolean
+  /** Time for the answer of the receiver in milliseconds (`WEBHOOKS_TIMEOUT` when absent; at most `WebhookTimeoutMax`). */
+  timeoutMs?: number
 }
 
 export interface WebhookDocument extends Omit<WebhookDefinition, 'id'> {
@@ -195,6 +200,7 @@ export function webhookJson(webhook: WebhookDocument, withSecret = false): Recor
     ...(webhook.collections !== undefined ? { collections: webhook.collections } : {}),
     active: webhook.active,
     includeDocuments: webhook.includeDocuments === true,
+    ...(webhook.timeoutMs !== undefined ? { timeoutMs: webhook.timeoutMs } : {}),
     failures: webhook.failures,
     ...(webhook.disabledAt !== undefined ? { disabledAt: webhook.disabledAt.toISOString() } : {}),
     createdAt: webhook.createdAt.toISOString(),
@@ -204,15 +210,15 @@ export function webhookJson(webhook: WebhookDocument, withSecret = false): Recor
 
 export class Webhooks {
   private stored: WebhookDocument[] = []
+  /** Declared and stored webhooks, rebuilt with the Map by id whenever one of them changes: the lookups copy nothing. */
+  private list: WebhookDocument[] = []
+  private readonly byId = new Map<string, WebhookDocument>()
   private readonly declared = new Map<string, WebhookDocument>()
   private loaded: Promise<void> | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private readonly stops: Array<() => void> = []
 
   constructor(private readonly context: MongocampContext) {}
-  /** Declared and stored webhooks, rebuilt with the Map by id whenever one of them changes: the lookups copy nothing. */
-  private list: WebhookDocument[] = []
-  private readonly byId = new Map<string, WebhookDocument>()
 
   get collection(): Collection<WebhookDocument> {
     return this.context.database.db().collection<WebhookDocument>(this.context.database.internalCollectionName(WebhooksCollection))
@@ -258,13 +264,13 @@ export class Webhooks {
   reload(): Promise<void> {
     this.loaded = (async () => {
       this.stored = await this.collection.find({}).toArray()
+      this.rebuild()
       this.ensureHandler()
     })()
     return this.loaded
   }
 
   declare(definitions: WebhookDefinition[]): () => void {
-      this.rebuild()
     const now = new Date()
     for (const definition of definitions) {
       checkWebhookUrl(definition.url)
@@ -274,6 +280,7 @@ export class Webhooks {
       const { id, ...rest } = definition
       this.declared.set(id, { ...rest, _id: id, createdAt: now, updatedAt: now, failures: 0 })
     }
+    this.rebuild()
     this.ensureHandler()
     return () => {
       definitions.forEach(definition => this.declared.delete(definition.id))
@@ -283,7 +290,6 @@ export class Webhooks {
 
   isDeclared(id: string): boolean {
     return this.declared.has(id)
-    this.rebuild()
   }
 
   all(): WebhookDocument[] {
@@ -366,6 +372,13 @@ export class Webhooks {
     return stored.map(document => documentToJson(withoutSecrets(hidden.length > 0 ? stripDocument(document, hidden) as Document : document, secrets), 'relaxed'))
   }
 
+  /** The answer time of a webhook: its own `timeoutMs` within the bounds, else `WEBHOOKS_TIMEOUT`. */
+  private timeoutOf(webhook: WebhookDocument): number {
+    return webhook.timeoutMs !== undefined
+      ? Math.min(Math.max(webhook.timeoutMs, WebhookTimeoutMin), WebhookTimeoutMax)
+      : this.context.config.number(ConfigKeys.WebhooksTimeout)
+  }
+
   /** Delivers one job; a failed delivery throws, so the queue retries it. */
   async deliver(jobId: string, job: WebhookJobPayload, attempt: number): Promise<void> {
     await this.loaded
@@ -391,7 +404,7 @@ export class Webhooks {
         'x-mongocamp-event': job.event,
         'x-mongocamp-delivery': jobId,
         [SignatureHeader]: `t=${timestamp},v1=${signature(webhook.secret, timestamp, body)}`,
-      }, { allowPrivate: this.context.config.boolean(ConfigKeys.WebhooksAllowPrivate), timeoutMs: this.context.config.number(ConfigKeys.WebhooksTimeout) })
+      }, { allowPrivate: this.context.config.boolean(ConfigKeys.WebhooksAllowPrivate), timeoutMs: this.timeoutOf(webhook) })
     }
     catch (error) {
       result = { status: 0, error: error instanceof Error ? error.message : String(error) }
@@ -444,6 +457,7 @@ export class Webhooks {
       secret: input.secret ?? randomBytes(32).toString('base64url'),
       active: input.active ?? true,
       ...(input.includeDocuments !== undefined ? { includeDocuments: input.includeDocuments } : {}),
+      ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
       createdAt: now,
       updatedAt: now,
       failures: 0,
@@ -453,7 +467,7 @@ export class Webhooks {
     return webhook
   }
 
-  async update(id: string, changes: Partial<Pick<WebhookDocument, 'url' | 'events' | 'collections' | 'active' | 'includeDocuments'>>): Promise<WebhookDocument | undefined> {
+  async update(id: string, changes: Partial<Pick<WebhookDocument, 'url' | 'events' | 'collections' | 'active' | 'includeDocuments' | 'timeoutMs'>>): Promise<WebhookDocument | undefined> {
     if (changes.url !== undefined) {
       checkWebhookUrl(changes.url)
     }

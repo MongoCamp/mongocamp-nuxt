@@ -198,6 +198,15 @@ describe.runIf(await reachable())('webhooks', () => {
     expect(registry.all().some(webhook => webhook._id === 'other-instance')).toBe(false)
   })
 
+  it('gives a webhook its own timeout, within the bounds', async () => {
+    const post = async (timeoutMs: number) => server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['*'], timeoutMs }) })
+    expect((await post(5)).status).toBe(400)
+    expect((await post(600_000)).status).toBe(400)
+    const created = await (await post(2500)).json() as { id: string, timeoutMs: number }
+    expect(created.timeoutMs).toBe(2500)
+    expect(await (await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'PATCH', body: JSON.stringify({ timeoutMs: 3000 }) })).json()).toMatchObject({ timeoutMs: 3000 })
+  })
+
   it('refuses URLs that are no http(s) and declares webhooks in code', async () => {
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'file:///etc/passwd', events: ['*'] }) })).status).toBe(400)
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'http://user:pw@example.org', events: ['*'] }) })).status).toBe(400)

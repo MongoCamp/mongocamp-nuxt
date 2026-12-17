@@ -2,11 +2,11 @@ import type { H3 } from 'h3'
 import { jsonResponse } from '../bson/json'
 import type { MongocampContext } from '../context'
 import type { WebhookEvent } from '../events/webhooks'
-import { WebhookEvents, webhookJson } from '../events/webhooks'
+import { WebhookEvents, WebhookTimeoutMax, WebhookTimeoutMin, webhookJson } from '../events/webhooks'
 import { MongocampError } from '../http/errors'
 import { pathParam, queryParams, readJson } from '../http/input'
 import type { JsonObject } from '../http/validate'
-import { asObject, optionalBoolean, requiredString, stringList } from '../http/validate'
+import { asObject, optionalBoolean, optionalInteger, requiredString, stringList } from '../http/validate'
 
 function events(value: unknown): Array<WebhookEvent | '*'> {
   const list = stringList(value, 'events')
@@ -30,12 +30,17 @@ async function checked<T>(body: () => Promise<T>): Promise<T> {
 function changes(object: JsonObject) {
   const active = optionalBoolean(object, 'active')
   const includeDocuments = optionalBoolean(object, 'includeDocuments')
+  const timeoutMs = optionalInteger(object, 'timeoutMs')
+  if (timeoutMs !== undefined && (timeoutMs < WebhookTimeoutMin || timeoutMs > WebhookTimeoutMax)) {
+    throw MongocampError.badRequest(`timeoutMs must be between ${WebhookTimeoutMin} and ${WebhookTimeoutMax}`)
+  }
   return {
     ...(object['url'] !== undefined ? { url: requiredString(object, 'url') } : {}),
     ...(object['events'] !== undefined ? { events: events(object['events']) } : {}),
     ...(object['collections'] !== undefined && object['collections'] !== null ? { collections: stringList(object['collections'], 'collections') } : {}),
     ...(active !== undefined ? { active } : {}),
     ...(includeDocuments !== undefined ? { includeDocuments } : {}),
+    ...(timeoutMs !== undefined ? { timeoutMs } : {}),
   }
 }
 

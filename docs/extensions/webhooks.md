@@ -11,13 +11,14 @@ POST /system/webhooks
 { "url": "https://hooks.example.org/orders", "events": ["document:create", "document:update"], "collections": ["orders"], "includeDocuments": true }
 ```
 
-The answer has the `secret` of the signatures — only this once. `GET /system/webhooks` lists them (stored and declared, without secrets), `PATCH /system/webhooks/{id}` changes `url`, `events`, `collections`, `active`, `includeDocuments`, `DELETE` removes one, `GET /system/webhooks/{id}/deliveries` shows the latest deliveries (7 days).
+The answer has the `secret` of the signatures — only this once. `GET /system/webhooks` lists them (stored and declared, without secrets), `PATCH /system/webhooks/{id}` changes `url`, `events`, `collections`, `active`, `timeoutMs`, `includeDocuments`, `DELETE` removes one, `GET /system/webhooks/{id}/deliveries` shows the latest deliveries (7 days).
 
 | Field | |
 | --- | --- |
 | `events` | `document:create`, `document:update`, `document:delete`, `document:restore`, or `*` |
 | `collections` | as in the paths (`orders`, `otherdb:orders`); all collections when absent or empty (`[]`) |
 | `includeDocuments` | the current documents in the body, without secret fields, fields with read rules and draft working copies; default ids only |
+| `timeoutMs` | time for the answer of the receiver, 100 to 60000 ms; default `WEBHOOKS_TIMEOUT` |
 
 ::: warning `includeDocuments` sends documents the access rules would hide
 The documents are read as the server, not as a user: the scopes of a collection (`owner`, tenant rules, `beforeRead`) and the soft-delete filter do not apply. A document of another owner or tenant, and a soft-deleted one, is sent like any other to the URL of the webhook. Only secret fields, fields with read rules and the draft working copies are left out. That fits webhooks being set up by administrators (`/system/webhooks` is admin-only, and so is the code that declares them); point such a webhook only at a receiver that may see every document of its collections, or leave `includeDocuments` off and let the receiver read the documents by the ids with its own credentials.

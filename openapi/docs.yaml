@@ -9170,7 +9170,7 @@ paths:
       tags:
       - System
       summary: Change a webhook
-      description: '3.0.0, administrators: url, events, collections, active, includeDocuments; switched on again, its failures start over.'
+      description: '3.0.0, administrators: url, events, collections, active, includeDocuments, timeoutMs; switched on again, its failures start over.'
       operationId: updateWebhook
       parameters:
       - name: webhookId
@@ -10589,6 +10589,10 @@ components:
           type: boolean
         includeDocuments:
           type: boolean
+        timeoutMs:
+          description: time for the answer of the receiver; WEBHOOKS_TIMEOUT when absent
+          type: integer
+          format: int32
         failures:
           type: integer
           format: int32
@@ -10622,6 +10626,10 @@ components:
           type: boolean
         includeDocuments:
           type: boolean
+        timeoutMs:
+          description: time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent
+          type: integer
+          format: int32
     WebhookDelivery:
       title: WebhookDelivery
       type: object
