@@ -210,6 +210,9 @@ export class Webhooks {
   private readonly stops: Array<() => void> = []
 
   constructor(private readonly context: MongocampContext) {}
+  /** Declared and stored webhooks, rebuilt with the Map by id whenever one of them changes: the lookups copy nothing. */
+  private list: WebhookDocument[] = []
+  private readonly byId = new Map<string, WebhookDocument>()
 
   get collection(): Collection<WebhookDocument> {
     return this.context.database.db().collection<WebhookDocument>(this.context.database.internalCollectionName(WebhooksCollection))
@@ -261,6 +264,7 @@ export class Webhooks {
   }
 
   declare(definitions: WebhookDefinition[]): () => void {
+      this.rebuild()
     const now = new Date()
     for (const definition of definitions) {
       checkWebhookUrl(definition.url)
@@ -271,19 +275,32 @@ export class Webhooks {
       this.declared.set(id, { ...rest, _id: id, createdAt: now, updatedAt: now, failures: 0 })
     }
     this.ensureHandler()
-    return () => definitions.forEach(definition => this.declared.delete(definition.id))
+    return () => {
+      definitions.forEach(definition => this.declared.delete(definition.id))
+      this.rebuild()
+    }
   }
 
   isDeclared(id: string): boolean {
     return this.declared.has(id)
+    this.rebuild()
   }
 
   all(): WebhookDocument[] {
-    return [...this.declared.values(), ...this.stored]
+    return this.list
+  }
+
+  private rebuild(): void {
+    this.list = [...this.declared.values(), ...this.stored]
+    this.byId.clear()
+    // a declared webhook wins over a stored one of the same id
+    for (const webhook of [...this.stored, ...this.declared.values()]) {
+      this.byId.set(webhook._id, webhook)
+    }
   }
 
   private find(id: string): WebhookDocument | undefined {
-    return this.all().find(webhook => webhook._id === id)
+    return this.byId.get(id)
   }
 
   private matches(webhook: WebhookDocument, event: WebhookEvent, collection: string): boolean {

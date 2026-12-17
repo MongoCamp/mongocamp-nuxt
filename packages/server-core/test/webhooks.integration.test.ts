@@ -180,6 +180,24 @@ describe.runIf(await reachable())('webhooks', () => {
     await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'DELETE' })
   }, 60_000)
 
+  it('looks the webhooks up by id and picks up the changes of other instances on reload', async () => {
+    const { webhooks: registry } = server.core.context
+    const now = new Date()
+    // written by "another instance": straight into the collection
+    await registry.collection.insertOne({ _id: 'other-instance', url: hook.url, events: ['*'], secret: 's', active: true, createdAt: now, updatedAt: now, failures: 0 })
+    expect(registry.all().some(webhook => webhook._id === 'other-instance')).toBe(false)
+    await registry.reload()
+    expect(registry.all().some(webhook => webhook._id === 'other-instance')).toBe(true)
+    // no array copy per call
+    expect(registry.all()).toBe(registry.all())
+    hook.received.length = 0
+    await server.admin.fetch('/mongodb/collections/hook_notes/documents', { method: 'PUT', body: JSON.stringify({ text: 'by id' }) })
+    await until(() => hook.received.length === 1)
+    await registry.collection.deleteOne({ _id: 'other-instance' })
+    await registry.reload()
+    expect(registry.all().some(webhook => webhook._id === 'other-instance')).toBe(false)
+  })
+
   it('refuses URLs that are no http(s) and declares webhooks in code', async () => {
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'file:///etc/passwd', events: ['*'] }) })).status).toBe(400)
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'http://user:pw@example.org', events: ['*'] }) })).status).toBe(400)
