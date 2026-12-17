@@ -1,5 +1,5 @@
 import { MongoClient, ObjectId } from 'mongodb'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { backoffDelay } from '../src/jobs/queue'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
@@ -191,6 +191,75 @@ describe.runIf(await reachable())('job queue', () => {
     a.handlers.delete('batch')
     b.handlers.delete('batch')
     a.stopped = b.stopped = false
+  })
+
+  it('claimMany keeps the jobs it claimed when one of the parallel claims rejects, and throws when none succeeded', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const queue = one.core.queue as any
+    queue.stopped = true
+    queue.handlers.set('partial', () => undefined)
+    const ids = new Set<string>()
+    for (let n = 0; n < 3; n++) {
+      ids.add((await one.core.enqueue('partial', { n })).id)
+    }
+    const collection = queue.collection
+    vi.spyOn(queue, 'collection', 'get').mockReturnValue(collection)
+    const original = collection.findOneAndUpdate.bind(collection)
+    let calls = 0
+    const spy = vi.spyOn(collection, 'findOneAndUpdate').mockImplementation((...args: unknown[]) => ++calls === 2 ? Promise.reject(new Error('claim failed')) : original(...args))
+    try {
+      const jobs = await queue.claimMany(3)
+      // no throw; the two that were claimed are returned, and the pass stops (no second phase)
+      expect(jobs).toHaveLength(2)
+      expect(calls).toBe(3)
+      expect(jobs.every((job: { _id: ObjectId, state: string }) => ids.has(job._id.toHexString()) && job.state === 'running')).toBe(true)
+      // the unclaimed job is claimed by the next call; all claims failing is an error
+      spy.mockRejectedValue(new Error('claim failed'))
+      await expect(queue.claimMany(2)).rejects.toThrow('claim failed')
+    }
+    finally {
+      vi.restoreAllMocks()
+      queue.handlers.delete('partial')
+      queue.stopped = false
+    }
+    expect(await queue.claimMany(1)).toHaveLength(0)
+    expect(await queue.collection.countDocuments({ name: 'partial', state: 'pending' })).toBe(1)
+  })
+
+  it('the poll runs the jobs that were claimed next to a rejected claim, and logs the error of a pass that claimed nothing', async () => {
+    const three = await createMongocampTestServer({ config: { ...fast, QUEUE_CONCURRENCY: 3 } })
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const queue = three.core.queue as any
+      const logged = vi.spyOn(queue.logger, 'error').mockImplementation(() => undefined)
+      queue.stopped = true
+      const ran: number[] = []
+      queue.handlers.set('partial', ({ payload }: { payload: { n: number } }) => void ran.push(payload.n))
+      for (let n = 0; n < 3; n++) {
+        await three.core.enqueue('partial', { n })
+      }
+      const collection = queue.collection
+      vi.spyOn(queue, 'collection', 'get').mockReturnValue(collection)
+      const original = collection.findOneAndUpdate.bind(collection)
+      let calls = 0
+      let afterFirstPass = true
+      const spy = vi.spyOn(collection, 'findOneAndUpdate').mockImplementation((...args: unknown[]) => (++calls === 2 || (afterFirstPass && calls > 3)) ? Promise.reject(new Error('claim failed')) : original(...args))
+      queue.stopped = false
+      queue.schedule(0)
+      await until(() => ran.length === 2)
+      // every claim after the first pass fails: the next poll reports it
+      await until(() => logged.mock.calls.length > 0)
+      expect(String(logged.mock.calls[0]![0])).toContain('could not claim')
+      // recovered: the job that was not claimed runs too
+      afterFirstPass = false
+      spy.mockImplementation(original)
+      await until(() => ran.length === 3)
+      expect(ran.sort()).toEqual([0, 1, 2])
+    }
+    finally {
+      vi.restoreAllMocks()
+      await three.close()
+    }
   })
 
   it('claims pending jobs by runAt before jobs whose lease ran out, and uses indexes without an in-memory sort', async () => {
