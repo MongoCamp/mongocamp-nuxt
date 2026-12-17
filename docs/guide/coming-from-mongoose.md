@@ -2,6 +2,8 @@
 
 Mongoose is a data modelling library for Node: you define a schema and a model and work with the documents in your server code. MongoCamp starts from a declaration of the collection as well, but it gives you a typed, authenticated HTTP API and live data in the browser, without writing routes.
 
+The comparison is based on Mongoose 9 (latest 9.13.6 on 2026-12-17, requires Node 20.19+) and MongoCamp 3.5.
+
 ## Side by side
 
 | Mongoose | MongoCamp |
@@ -62,6 +64,22 @@ async function finish(order: (typeof documents.value)[number]) {
 ```
 
 No API route, no fetch wrapper, no type duplicated: the list updates when another user changes an order, and only the creator gets the button.
+
+## Choose MongoCamp when
+
+- You build a Nuxt 4.7+ app (Nitro 3) on MongoDB and want an API, auth, access rules, live lists and typed client data without writing routes.
+- The app is mostly collections with rules, ownership, versions, soft delete and history.
+- You want one declaration to drive the validation, the API and the browser types.
+- You want the ops parts (jobs, webhooks, backups, migrations) included.
+
+## Choose Mongoose when
+
+- You are not on Nuxt or not on Nitro 3, or you need edge or serverless targets that the MongoCamp docs do not cover.
+- You have a rich domain model that needs instance methods, per-model middleware, multi-level populate or cascades.
+- You need transactions that span several operations.
+- You want full control of routes, response shapes and auth, or your API already exists.
+
+In a Nuxt app with Mongoose you write the Nitro plugin for the connection, the API routes, the auth and the client types yourself; with MongoCamp the module does that, at the price of its stack requirements.
 
 ## What stays different
 
