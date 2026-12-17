@@ -65,6 +65,18 @@
     "webhooks: find(id), 1000 webhooks": {
       "meanNs": 21,
       "opsPerSec": 47619048
+    },
+    "live: applyPatchEvent insert, 10000 documents": {
+      "meanNs": 374916,
+      "opsPerSec": 2667
+    },
+    "live: applyPatchEvent remove (first document), 10000 documents": {
+      "meanNs": 1995968,
+      "opsPerSec": 501
+    },
+    "live: applyPatchEvent update, 10000 documents": {
+      "meanNs": 367862,
+      "opsPerSec": 2718
     }
   }
 }

@@ -71,6 +71,34 @@ export function sameDocuments(current: Record<string, unknown>[], next: Record<s
   })
 }
 
+/**
+ * The pure patch step of a live event: a `document` upserts (replaces or appends) the document of `id`, without one the document is removed.
+ * The list is replaced, never mutated; `positions` (id -> index) is kept in step in place. Exported for the microbenchmarks, not public API.
+ */
+export function applyPatchEvent(documents: Record<string, unknown>[], positions: Map<string, number>, id: string, document: Record<string, unknown> | undefined): { documents: Record<string, unknown>[], positions: Map<string, number> } {
+  const index = positions.get(id) ?? -1
+  if (document === undefined) {
+    if (index < 0) {
+      return { documents, positions }
+    }
+    const next = documents.slice()
+    next.splice(index, 1)
+    positions.delete(id)
+    for (let position = index; position < next.length; position++) {
+      positions.set(documentId(next[position]!), position)
+    }
+    return { documents: next, positions }
+  }
+  const next = documents.slice()
+  if (index < 0) {
+    positions.set(id, next.push(document) - 1)
+  }
+  else {
+    next[index] = document
+  }
+  return { documents: next, positions }
+}
+
 export function useMongocampLive<N extends MongocampCollectionName, K extends MongocampExpandPath<N>>(name: N, options: Omit<LiveOptions, 'expand'> & { expand: readonly K[] }): LiveState<MongocampExpandedDocument<N, K>>
 export function useMongocampLive<N extends MongocampCollectionName>(name: N, options?: LiveOptions): LiveState<MongocampDocument<N>>
 export function useMongocampLive<T extends object = Record<string, unknown>>(name: string, options?: LiveOptions): LiveState<T>
@@ -151,15 +179,7 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
     const id = documentId(fromExtendedJson({ _id: data.id }))
     const index = positions.get(id) ?? -1
     if (event === 'remove') {
-      if (index >= 0) {
-        const next = documents.value.slice()
-        next.splice(index, 1)
-        documents.value = next
-        positions.delete(id)
-        for (let position = index; position < next.length; position++) {
-          positions.set(documentId(next[position]), position)
-        }
-      }
+      documents.value = applyPatchEvent(documents.value, positions, id, undefined).documents
     }
     else if (event === 'upsert' && data.document !== undefined) {
       const document = markExpanded(fromExtendedJson<Record<string, unknown>>(data.document), options.expand)
@@ -168,14 +188,7 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
         refetch()
         return
       }
-      const next = documents.value.slice()
-      if (index < 0) {
-        positions.set(id, next.push(document) - 1)
-      }
-      else {
-        next[index] = document
-      }
-      documents.value = next
+      documents.value = applyPatchEvent(documents.value, positions, id, document).documents
     }
   }
 
