@@ -214,6 +214,32 @@ describe.runIf(await reachable())('webhooks', () => {
     expect(await (await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'PATCH', body: JSON.stringify({ timeoutMs: 3000 }) })).json()).toMatchObject({ timeoutMs: 3000 })
   })
 
+  it('removes the own timeout with timeoutMs null on PATCH, WEBHOOKS_TIMEOUT applies again', async () => {
+    const created = await (await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['document:create'], collections: ['hook_notes'], timeoutMs: 2500 }) })).json() as { id: string, timeoutMs: number }
+    expect(created.timeoutMs).toBe(2500)
+    const patched = await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'PATCH', body: JSON.stringify({ timeoutMs: null }) })
+    expect(patched.status).toBe(200)
+    expect(await patched.json()).not.toHaveProperty('timeoutMs')
+    expect(await (await server.admin.fetch(`/system/webhooks/${created.id}`)).json()).not.toHaveProperty('timeoutMs')
+    // null is no value on create
+    const plain = await (await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['*'], timeoutMs: null }) })).json()
+    expect(plain).not.toHaveProperty('timeoutMs')
+
+    const spy = vi.mocked(httpRequest)
+    try {
+      spy.mockClear()
+      hook.received.length = 0
+      await server.admin.fetch('/mongodb/collections/hook_notes/documents', { method: 'PUT', body: JSON.stringify({ text: 'timeout cleared' }) })
+      await until(() => hook.received.length >= 1)
+      const expected = server.core.context.config.number('WEBHOOKS_TIMEOUT')
+      expect(spy.mock.calls.map(call => (call[1] as { timeout?: number }).timeout)).toContain(expected)
+      expect(spy.mock.calls.map(call => (call[1] as { timeout?: number }).timeout)).not.toContain(2500)
+    }
+    finally {
+      spy.mockClear()
+    }
+  })
+
   it('accepts the timeoutMs bounds 100 and 60000 and refuses 99 and 60001, on POST and PATCH', async () => {
     const post = async (timeoutMs: number) => server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['*'], timeoutMs }) })
     expect((await post(99)).status).toBe(400)

@@ -77,7 +77,11 @@ export function registerWebhookRoutes(app: H3, context: MongocampContext): void 
 
   app.patch('/system/webhooks/:webhookId', async (event) => {
     await auth.requireAdmin(event.req)
-    const updated = await checked(async () => webhooks().update(pathParam(event, 'webhookId'), changes(asObject(await readJson(event)))))
+    const updated = await checked(async () => {
+      const object = asObject(await readJson(event))
+      // null removes the own timeout (WEBHOOKS_TIMEOUT applies again)
+      return webhooks().update(pathParam(event, 'webhookId'), { ...changes(object), ...(object['timeoutMs'] === null ? { timeoutMs: null } : {}) })
+    })
     if (updated === undefined) {
       throw MongocampError.notFound('could not find the webhook')
     }

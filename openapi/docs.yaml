@@ -10627,8 +10627,10 @@ components:
         includeDocuments:
           type: boolean
         timeoutMs:
-          description: time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent
-          type: integer
+          description: time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent; null in a change removes it
+          type:
+          - integer
+          - 'null'
           format: int32
     WebhookDelivery:
       title: WebhookDelivery

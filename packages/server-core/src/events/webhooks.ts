@@ -467,13 +467,19 @@ export class Webhooks {
     return webhook
   }
 
-  async update(id: string, changes: Partial<Pick<WebhookDocument, 'url' | 'events' | 'collections' | 'active' | 'includeDocuments' | 'timeoutMs'>>): Promise<WebhookDocument | undefined> {
+  async update(id: string, changes: Partial<Pick<WebhookDocument, 'url' | 'events' | 'collections' | 'active' | 'includeDocuments'>> & { timeoutMs?: number | null }): Promise<WebhookDocument | undefined> {
     if (changes.url !== undefined) {
       checkWebhookUrl(changes.url)
     }
     // switched on again: the failures start over
     const reset = changes.active === true ? { failures: 0 } : {}
-    const updated = await this.collection.findOneAndUpdate({ _id: id }, { $set: { ...changes, ...reset, updatedAt: new Date() }, ...(changes.active === true ? { $unset: { disabledAt: '' } } : {}) }, { returnDocument: 'after' })
+    // timeoutMs null removes the own timeout
+    const { timeoutMs, ...rest } = changes
+    const unset = { ...(changes.active === true ? { disabledAt: '' as const } : {}), ...(timeoutMs === null ? { timeoutMs: '' as const } : {}) }
+    const updated = await this.collection.findOneAndUpdate({ _id: id }, {
+      $set: { ...rest, ...(typeof timeoutMs === 'number' ? { timeoutMs } : {}), ...reset, updatedAt: new Date() },
+      ...(Object.keys(unset).length > 0 ? { $unset: unset } : {}),
+    }, { returnDocument: 'after' })
     await this.reload()
     return updated ?? undefined
   }

@@ -2876,9 +2876,9 @@ export interface components {
             includeDocuments?: boolean;
             /**
              * Format: int32
-             * @description time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent
+             * @description time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent; null in a change removes it
              */
-            timeoutMs?: number;
+            timeoutMs?: number | null;
         };
         /** WebhookDelivery */
         WebhookDelivery: {
