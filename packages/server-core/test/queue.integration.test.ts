@@ -167,4 +167,47 @@ describe.runIf(await reachable())('job queue', () => {
     expect(stored).toMatchObject({ state: 'pending', attempts: 0 })
     expect(stored?.lockedBy).toBeUndefined()
   })
+
+  it('claims as many jobs in one pass as there are free slots, never one twice across instances', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [a, b] = [one.core.queue, two.core.queue] as any[]
+    // stopped keeps the pollers away from the jobs while the handlers are known
+    a.stopped = b.stopped = true
+    a.handlers.set('batch', () => undefined)
+    b.handlers.set('batch', () => undefined)
+    const ids = new Set<string>()
+    for (let n = 0; n < 7; n++) {
+      ids.add((await one.core.enqueue('batch', { n })).id)
+    }
+    const [first, second, third] = await Promise.all([a.claimMany(3), b.claimMany(3), a.claimMany(3)])
+    const claimed = [...first, ...second, ...third].map((job: { _id: ObjectId }) => job._id.toHexString())
+    // the calls race: how the 7 jobs split is open, that each job is claimed once and none is left is not
+    expect(first.length + second.length + third.length).toBe(7)
+    expect(Math.max(first.length, second.length, third.length)).toBeLessThanOrEqual(3)
+    expect(new Set(claimed)).toEqual(ids)
+    expect(claimed).toHaveLength(7)
+    expect([...first, ...third].every((job: { attempts: number, lockedBy: string }) => job.attempts === 1 && job.lockedBy === a.instance)).toBe(true)
+    expect(second.every((job: { lockedBy: string }) => job.lockedBy === b.instance)).toBe(true)
+    a.handlers.delete('batch')
+    b.handlers.delete('batch')
+    a.stopped = b.stopped = false
+  })
+
+  it('claims pending jobs by runAt before jobs whose lease ran out, and uses indexes without an in-memory sort', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const queue = one.core.queue as any
+    queue.stopped = true
+    queue.handlers.set('ordered', () => undefined)
+    const late = await one.core.enqueue('ordered', 'late', { runAt: new Date(Date.now() - 1000) })
+    const early = await one.core.enqueue('ordered', 'early', { runAt: new Date(Date.now() - 5000) })
+    const crashed = await one.core.enqueue('ordered', 'crashed', { runAt: new Date(Date.now() - 9000) })
+    await queue.collection.updateOne({ _id: new ObjectId(crashed.id) }, { $set: { state: 'running', attempts: 1, lockedBy: 'dead', lockedUntil: new Date(Date.now() - 1000) } })
+    const jobs = await queue.claimMany(5)
+    queue.handlers.delete('ordered')
+    queue.stopped = false
+    expect(jobs.map((job: { _id: ObjectId }) => job._id.toHexString())).toEqual([early.id, late.id, crashed.id])
+    expect(jobs[2].attempts).toBe(2)
+    const explained = await queue.collection.find({ state: 'pending', runAt: { $lte: new Date() }, name: { $in: ['ordered'] } }).sort({ runAt: 1 }).explain()
+    expect(JSON.stringify(explained.queryPlanner.winningPlan)).not.toContain('"stage":"SORT"')
+  })
 })

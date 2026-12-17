@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import type { Collection, Filter } from 'mongodb'
+import type { Collection, Filter, Sort } from 'mongodb'
 import { MongoServerError, ObjectId } from 'mongodb'
 import { ConfigKeys } from '../config/definitions'
 import type { ConfigStore } from '../config/store'
@@ -252,18 +252,21 @@ export class JobQueue {
     try {
       await this.ensureIndexes()
       while (this.workerEnabled && this.running < this.concurrency) {
-        const job = await this.claim()
-        if (job === undefined) {
+        const free = this.concurrency - this.running
+        const jobs = await this.claimMany(free)
+        for (const job of jobs) {
+          this.running += 1
+          void this.run(job).finally(() => {
+            this.running -= 1
+            if (this.running === 0) {
+              this.idle.splice(0).forEach(resolve => resolve())
+            }
+            this.wake()
+          })
+        }
+        if (jobs.length < free) {
           break
         }
-        this.running += 1
-        void this.run(job).finally(() => {
-          this.running -= 1
-          if (this.running === 0) {
-            this.idle.splice(0).forEach(resolve => resolve())
-          }
-          this.wake()
-        })
       }
     }
     catch (error) {
@@ -274,21 +277,45 @@ export class JobQueue {
 
   /** The next due job of a known name: pending and due, or running with a lease that ran out (a crashed instance). */
   async claim(): Promise<QueuedJobDocument | undefined> {
-    const now = new Date(this.now())
+    return (await this.claimMany(1))[0]
+  }
+
+  /**
+   * Up to `limit` due jobs, each claimed by its own atomic findOneAndUpdate (so no job is claimed twice), the updates of a pass in parallel.
+   * Pending jobs first by runAt, then jobs whose lease ran out by lockedUntil: each is a single-state query that its index answers in
+   * sort order, where one $or sorted by runAt would merge two index scans in memory.
+   */
+  async claimMany(limit: number): Promise<QueuedJobDocument[]> {
     const names = [...this.handlers.keys()]
-    if (names.length === 0) {
-      return undefined
+    if (names.length === 0 || limit < 1) {
+      return []
     }
-    const due: Filter<QueuedJobDocument> = {
-      name: { $in: names },
-      $or: [{ state: 'pending', runAt: { $lte: now } }, { state: 'running', lockedUntil: { $lt: now } }],
+    const now = new Date(this.now())
+    const update = { $set: { state: 'running' as const, lockedUntil: new Date(now.getTime() + this.leaseMs), lockedBy: this.instance, updatedAt: now }, $inc: { attempts: 1 } }
+    const phases: Array<{ filter: Filter<QueuedJobDocument>, sort: Sort, time: (job: QueuedJobDocument) => number }> = [
+      { filter: { state: 'pending', runAt: { $lte: now }, name: { $in: names } }, sort: { runAt: 1 }, time: job => job.runAt.getTime() },
+      { filter: { state: 'running', lockedUntil: { $lt: now }, name: { $in: names } }, sort: { lockedUntil: 1 }, time: job => job.lockedUntil?.getTime() ?? 0 },
+    ]
+    const claimed: QueuedJobDocument[] = []
+    for (const { filter, sort, time } of phases) {
+      const attempts = Array.from({ length: limit - claimed.length }, () => this.collection.findOneAndUpdate(filter, update, { sort, returnDocument: 'after' }))
+      const results = await Promise.allSettled(attempts)
+      // the parallel updates finish in any order: the oldest runs first
+      const got = results.flatMap(result => result.status === 'fulfilled' && result.value !== null ? [result.value] : [])
+      claimed.push(...got.sort((x, y) => time(x) - time(y)))
+      // jobs already claimed must still run (else they wait for their lease to run out); the error shows again on the next poll
+      const failed = results.find(result => result.status === 'rejected')
+      if (failed !== undefined && claimed.length === 0) {
+        throw (failed as PromiseRejectedResult).reason
+      }
+      if (failed !== undefined) {
+        break
+      }
+      if (claimed.length >= limit) {
+        break
+      }
     }
-    const claimed = await this.collection.findOneAndUpdate(
-      due,
-      { $set: { state: 'running', lockedUntil: new Date(now.getTime() + this.leaseMs), lockedBy: this.instance, updatedAt: now }, $inc: { attempts: 1 } },
-      { sort: { runAt: 1 }, returnDocument: 'after' },
-    )
-    return claimed ?? undefined
+    return claimed
   }
 
   private async run(job: QueuedJobDocument): Promise<void> {
