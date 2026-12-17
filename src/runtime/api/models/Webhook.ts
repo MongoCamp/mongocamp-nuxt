@@ -44,6 +44,10 @@ export interface Webhook {
      */
     includeDocuments: boolean;
     /**
+     * time for the answer of the receiver; WEBHOOKS_TIMEOUT when absent
+     */
+    timeoutMs?: number;
+    /**
      * 
      */
     failures: number;
@@ -95,6 +99,7 @@ export function WebhookFromJSONTyped(json: any, ignoreDiscriminator: boolean): W
         'collections': json['collections'] == null ? undefined : json['collections'],
         'active': json['active'],
         'includeDocuments': json['includeDocuments'],
+        'timeoutMs': json['timeoutMs'] == null ? undefined : json['timeoutMs'],
         'failures': json['failures'],
         'disabledAt': json['disabledAt'] == null ? undefined : (parseDateTime(json['disabledAt'])),
         'createdAt': (json['createdAt'] == null ? json['createdAt'] : parseDateTime(json['createdAt'])),
@@ -120,6 +125,7 @@ export function WebhookToJSONTyped(value?: Webhook | null, ignoreDiscriminator: 
         'collections': value['collections'],
         'active': value['active'],
         'includeDocuments': value['includeDocuments'],
+        'timeoutMs': value['timeoutMs'],
         'failures': value['failures'],
         'disabledAt': value['disabledAt'] == null ? value['disabledAt'] : serializeDateTime(value['disabledAt']),
         'createdAt': value['createdAt'] == null ? value['createdAt'] : serializeDateTime(value['createdAt']),

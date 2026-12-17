@@ -950,7 +950,7 @@ export class SystemApi extends runtime.BaseAPI {
     }
 
     /**
-     * 3.0.0, administrators: url, events, collections, active, includeDocuments; switched on again, its failures start over.
+     * 3.0.0, administrators: url, events, collections, active, includeDocuments, timeoutMs; switched on again, its failures start over.
      * Change a webhook
      */
     async updateWebhookRaw(requestParameters: UpdateWebhookRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<Webhook>> {
@@ -961,7 +961,7 @@ export class SystemApi extends runtime.BaseAPI {
     }
 
     /**
-     * 3.0.0, administrators: url, events, collections, active, includeDocuments; switched on again, its failures start over.
+     * 3.0.0, administrators: url, events, collections, active, includeDocuments, timeoutMs; switched on again, its failures start over.
      * Change a webhook
      */
     async updateWebhook(requestParameters: UpdateWebhookRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Webhook> {

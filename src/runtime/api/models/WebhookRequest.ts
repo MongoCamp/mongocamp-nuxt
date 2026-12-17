@@ -39,6 +39,10 @@ export interface WebhookRequest {
      * 
      */
     includeDocuments?: boolean;
+    /**
+     * time for the answer of the receiver in milliseconds, 100 to 60000; WEBHOOKS_TIMEOUT when absent
+     */
+    timeoutMs?: number;
 }
 
 /**
@@ -63,6 +67,7 @@ export function WebhookRequestFromJSONTyped(json: any, ignoreDiscriminator: bool
         'collections': json['collections'] == null ? undefined : json['collections'],
         'active': json['active'] == null ? undefined : json['active'],
         'includeDocuments': json['includeDocuments'] == null ? undefined : json['includeDocuments'],
+        'timeoutMs': json['timeoutMs'] == null ? undefined : json['timeoutMs'],
     };
 }
 
@@ -82,6 +87,7 @@ export function WebhookRequestToJSONTyped(value?: WebhookRequest | null, ignoreD
         'collections': value['collections'],
         'active': value['active'],
         'includeDocuments': value['includeDocuments'],
+        'timeoutMs': value['timeoutMs'],
     };
 }
 

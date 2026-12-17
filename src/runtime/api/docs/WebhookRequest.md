@@ -11,6 +11,7 @@ Name | Type
 `collections` | Array&lt;string&gt;
 `active` | boolean
 `includeDocuments` | boolean
+`timeoutMs` | number
 
 ## Example
 
@@ -24,6 +25,7 @@ const example = {
   "collections": null,
   "active": null,
   "includeDocuments": null,
+  "timeoutMs": null,
 } satisfies WebhookRequest
 
 console.log(example)

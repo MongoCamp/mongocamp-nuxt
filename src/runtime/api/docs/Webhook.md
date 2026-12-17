@@ -13,6 +13,7 @@ Name | Type
 `collections` | Array&lt;string&gt;
 `active` | boolean
 `includeDocuments` | boolean
+`timeoutMs` | number
 `failures` | number
 `disabledAt` | Date
 `createdAt` | Date
@@ -32,6 +33,7 @@ const example = {
   "collections": null,
   "active": null,
   "includeDocuments": null,
+  "timeoutMs": null,
   "failures": null,
   "disabledAt": null,
   "createdAt": null,

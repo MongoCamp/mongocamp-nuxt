@@ -976,7 +976,7 @@ This endpoint does not need any parameter.
 
 Change a webhook
 
-3.0.0, administrators: url, events, collections, active, includeDocuments; switched on again, its failures start over.
+3.0.0, administrators: url, events, collections, active, includeDocuments, timeoutMs; switched on again, its failures start over.
 
 ### Example
 
