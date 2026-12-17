@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { UserInformation } from '../src/auth/model'
-import { hashToken, RevalidateMs, TokenCache } from '../src/auth/token-cache'
+import { hashToken, RevalidateMs, TokenCache, type TokenCacheOptions } from '../src/auth/token-cache'
 import { ConfigStore } from '../src/config/store'
 import { MongocampDatabase } from '../src/database'
 
@@ -15,8 +15,8 @@ const user: UserInformation = { userId: 'admin', password: 'x', apiKey: null, ro
 let clock = Date.now()
 const now = () => clock
 
-function newCache(): TokenCache {
-  return new TokenCache(database, config, async userId => (userId === user.userId ? user : undefined), now)
+function newCache(options?: TokenCacheOptions): TokenCache {
+  return new TokenCache(database, config, async userId => (userId === user.userId ? user : undefined), now, options)
 }
 
 async function newToken(cache: TokenCache): Promise<string> {
@@ -197,5 +197,125 @@ describe('token cache', () => {
       clock += RevalidateMs + 1
       expect(await other.validateToken(token)).toBeUndefined()
     })
+  })
+})
+
+describe('token cache memory', () => {
+  const caches: TokenCache[] = []
+  const create = (options?: TokenCacheOptions) => {
+    const cache = newCache(options)
+    caches.push(cache)
+    return cache
+  }
+  // the secondary indexes must always describe exactly the entries of the memory map
+  function expectConsistent(cache: TokenCache) {
+    const inner = cache as unknown as { memory: Map<string, { userId: string, sessionId?: string }>, byUser: Map<string, Set<string>>, bySession: Map<string, Set<string>> }
+    const users = new Map<string, Set<string>>()
+    const sessions = new Map<string, Set<string>>()
+    for (const [token, entry] of inner.memory) {
+      users.set(entry.userId, (users.get(entry.userId) ?? new Set()).add(token))
+      if (entry.sessionId !== undefined) {
+        sessions.set(entry.sessionId, (sessions.get(entry.sessionId) ?? new Set()).add(token))
+      }
+    }
+    expect(inner.byUser).toEqual(users)
+    expect(inner.bySession).toEqual(sessions)
+    return inner.memory
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+    caches.splice(0).forEach(cache => cache.close())
+  })
+
+  it('drops the least recently used token over maxEntries; it is read from the database again', async () => {
+    const cache = create({ maxEntries: 2 })
+    const first = await newToken(cache)
+    const second = await newToken(cache)
+    // using the first makes the second the oldest
+    expect(await cache.validateToken(first)).toBeDefined()
+    const third = await newToken(cache)
+    const memory = expectConsistent(cache)
+    expect([...memory.keys()]).toEqual([first, third])
+    expect(memory.has(second)).toBe(false)
+    expect(await cache.validateToken(second)).toBeDefined()
+    expect(memory.size).toBe(2)
+    expectConsistent(cache)
+  })
+
+  it('the sweep removes expired entries and stops with close', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const cache = create({ sweepIntervalMs: 1000 })
+    await newToken(cache)
+    await newToken(cache)
+    clock += 6 * 60_000
+    const live = `token-${randomBytes(8).toString('hex')}`
+    await cache.saveToken(live, user, 'session-sweep')
+    expect(expectConsistent(cache).size).toBe(3)
+    vi.advanceTimersByTime(1000)
+    expect([...expectConsistent(cache).keys()]).toEqual([live])
+    cache.close()
+    clock += 6 * 60_000
+    vi.advanceTimersByTime(5000)
+    expect(expectConsistent(cache).size).toBe(1)
+  })
+
+  it('keeps the indexes consistent through invalidation, supersede and refresh', async () => {
+    const cache = create()
+    const a = `token-${randomBytes(8).toString('hex')}`
+    const b = `token-${randomBytes(8).toString('hex')}`
+    const c = `token-${randomBytes(8).toString('hex')}`
+    await cache.saveToken(a, user, 's1')
+    await cache.saveToken(b, user, 's1')
+    await cache.saveToken(c, user, 's2')
+    cache.refreshUserTokens({ ...user, roles: ['other'] })
+    expectConsistent(cache)
+    expect((await cache.validateToken(a))?.roles).toEqual(['other'])
+    await cache.invalidateSessionTokens(['s1'])
+    expect([...expectConsistent(cache).keys()]).toEqual([c])
+    await cache.supersede(c, 0)
+    expect(await cache.validateToken(c)).toBeUndefined()
+    expect(expectConsistent(cache).size).toBe(0)
+    await cache.saveToken(a, user, 's3')
+    await cache.invalidateUserTokens('admin')
+    expect(expectConsistent(cache).size).toBe(0)
+    expect(await cache.validateToken(a)).toBeUndefined()
+  })
+
+  it('refreshing the user does not revive an expired token', async () => {
+    const cache = create()
+    const token = await newToken(cache)
+    clock += 6 * 60_000
+    cache.refreshUserTokens(user)
+    expect(expectConsistent(cache).has(token)).toBe(false)
+  })
+
+  it('deletes the tokens of N sessions, a user and superseded tokens with one deleteMany each', async () => {
+    const cache = create()
+    const collection = cache.collection
+    const deleteMany = vi.spyOn(collection, 'deleteMany')
+    vi.spyOn(cache, 'collection', 'get').mockReturnValue(collection)
+    for (let i = 0; i < 5; i++) {
+      await cache.saveToken(`token-${randomBytes(8).toString('hex')}`, user, 'session-many')
+    }
+    await cache.invalidateSessionTokens(['session-many'])
+    expect(deleteMany).toHaveBeenCalledTimes(1)
+
+    deleteMany.mockClear()
+    for (let i = 0; i < 5; i++) {
+      await cache.saveToken(`token-${randomBytes(8).toString('hex')}`, user)
+    }
+    await cache.invalidateUserTokens('admin')
+    expect(deleteMany).toHaveBeenCalledTimes(1)
+
+    const old = await Promise.all(Array.from({ length: 5 }, () => newToken(cache)))
+    for (const token of old) {
+      await cache.supersede(token, 1000)
+    }
+    clock += 1001
+    deleteMany.mockClear()
+    await cache.supersede(await newToken(cache), 1000)
+    expect(deleteMany).toHaveBeenCalledTimes(1)
+    expect(deleteMany.mock.calls[0]?.[0]).toEqual({ token: { $in: old.map(hashToken) } })
   })
 })

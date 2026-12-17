@@ -43,12 +43,48 @@ interface MemoryEntry {
   checkedAt: number
   /** The session of the token (3.0.0, `AUTH_SESSIONS`). */
   sessionId?: string
+  /** The user the entry is indexed under (`TokenCache.byUser`). */
+  userId: string
+}
+
+export interface TokenCacheOptions {
+  /** Most tokens in memory; the least recently used is dropped first (it costs one database lookup on its next use, and ends the token without `AUTH_CACHE_DB`). */
+  maxEntries?: number
+  /** How often expired entries are removed from memory. */
+  sweepIntervalMs?: number
 }
 
 const memoryDurationWithDatabase = 5 * 60_000
+export const DefaultMaxEntries = 100_000
+export const DefaultSweepIntervalMs = 60_000
+
+function addTo(index: Map<string, Set<string>>, key: string, token: string): void {
+  const tokens = index.get(key)
+  if (tokens) {
+    tokens.add(token)
+  }
+  else {
+    index.set(key, new Set([token]))
+  }
+}
+
+function removeFrom(index: Map<string, Set<string>>, key: string | undefined, token: string): void {
+  const tokens = key === undefined ? undefined : index.get(key)
+  if (key !== undefined && tokens) {
+    tokens.delete(token)
+    if (tokens.size === 0) {
+      index.delete(key)
+    }
+  }
+}
 
 export class TokenCache {
+  // insertion order is the order of use (a hit moves the entry to the end), the first entry is the least recently used
   private readonly memory = new Map<string, MemoryEntry>()
+  // secondary indexes of `memory`, changed only by memorySet / memoryRemove
+  private readonly byUser = new Map<string, Set<string>>()
+  private readonly bySession = new Map<string, Set<string>>()
+  private sweepTimer: ReturnType<typeof setInterval> | undefined
   // tokens that were replaced by a refresh: token -> epoch millis from which they are no longer valid
   private readonly superseded = new Map<string, number>()
   // users read for a revalidation, shared by all tokens of a user: userId -> user and the end of its lifetime
@@ -60,7 +96,14 @@ export class TokenCache {
     /** Reads the current user of a token that is only known to the database. */
     private readonly findUser: (userId: string) => Promise<UserInformation | undefined>,
     private readonly now: () => number = Date.now,
+    private readonly options: TokenCacheOptions = {},
   ) {}
+
+  /** Stops the sweep of expired entries. */
+  close(): void {
+    clearInterval(this.sweepTimer)
+    this.sweepTimer = undefined
+  }
 
   private get useDatabase(): boolean {
     return this.config.boolean(ConfigKeys.AuthCacheDb)
@@ -88,24 +131,67 @@ export class TokenCache {
       return undefined
     }
     if (entry.expiresAt <= this.now()) {
-      this.memory.delete(token)
+      this.memoryRemove(token)
       return undefined
     }
+    // most recently used
+    this.memory.delete(token)
+    this.memory.set(token, entry)
     return entry
+  }
+
+  private memoryRemove(token: string): void {
+    const entry = this.memory.get(token)
+    if (entry) {
+      this.memory.delete(token)
+      removeFrom(this.byUser, entry.userId, token)
+      removeFrom(this.bySession, entry.sessionId, token)
+    }
   }
 
   /** The session of a token stays when its user is replaced (`refreshUserTokens`). */
   private memoryPut(token: string, user: UserInformation, sessionId: string | undefined = this.memory.get(token)?.sessionId): void {
-    this.memory.set(token, { user, expiresAt: this.now() + this.memoryDuration, checkedAt: this.now(), ...(sessionId !== undefined ? { sessionId } : {}) })
+    this.memoryRemove(token)
+    const now = this.now()
+    this.memory.set(token, { user, userId: user.userId, expiresAt: now + this.memoryDuration, checkedAt: now, ...(sessionId !== undefined ? { sessionId } : {}) })
+    addTo(this.byUser, user.userId, token)
+    if (sessionId !== undefined) {
+      addTo(this.bySession, sessionId, token)
+    }
+    const max = this.options.maxEntries ?? DefaultMaxEntries
+    while (this.memory.size > max) {
+      this.memoryRemove(this.memory.keys().next().value as string)
+    }
+    if (this.sweepTimer === undefined) {
+      this.sweepTimer = setInterval(() => this.sweep(), this.options.sweepIntervalMs ?? DefaultSweepIntervalMs)
+      this.sweepTimer.unref()
+    }
   }
 
   private evictExpired(): void {
     const now = this.now()
     for (const [token, entry] of this.memory) {
       if (entry.expiresAt <= now) {
-        this.memory.delete(token)
+        this.memoryRemove(token)
       }
     }
+  }
+
+  /** The periodic sweep: expired entries, users and superseded tokens whose grace period ended are removed (the database is cleaned in one call). */
+  private sweep(): void {
+    this.evictExpired()
+    const now = this.now()
+    for (const [userId, hit] of this.users) {
+      if (hit.until <= now) {
+        this.users.delete(userId)
+      }
+    }
+    this.invalidateTokens(this.expiredSuperseded()).catch(() => {})
+  }
+
+  private expiredSuperseded(): string[] {
+    const now = this.now()
+    return [...this.superseded].filter(([, end]) => end <= now).map(([token]) => token)
   }
 
   /** The user of a valid token, `undefined` for an unknown, expired, revoked or superseded token. */
@@ -151,7 +237,7 @@ export class TokenCache {
     }
     const validTo = entry !== null && entry[TokenCacheKeys.validTo] instanceof Date ? (entry[TokenCacheKeys.validTo] as Date).getTime() : 0
     if (entry === null || validTo <= this.now()) {
-      this.memory.delete(token)
+      this.memoryRemove(token)
       this.superseded.delete(token)
       return undefined
     }
@@ -163,7 +249,7 @@ export class TokenCache {
       return cached.user
     }
     if (user === undefined) {
-      this.memory.delete(token)
+      this.memoryRemove(token)
       return undefined
     }
     cached.user = user
@@ -196,14 +282,9 @@ export class TokenCache {
 
   /** The token stays valid for the grace period (requests on the way, concurrent clients) and is invalid afterwards. */
   async supersede(token: string, graceMillis: number): Promise<void> {
-    const now = this.now()
-    const revokeAt = now + graceMillis
+    const revokeAt = this.now() + graceMillis
     // tokens that are never presented again would stay in the map; they are invalidated, otherwise they would be valid again
-    for (const [supersededToken, end] of [...this.superseded]) {
-      if (end <= now) {
-        await this.invalidateToken(supersededToken)
-      }
-    }
+    await this.invalidateTokens(this.expiredSuperseded())
     this.superseded.set(token, Math.min(this.superseded.get(token) ?? revokeAt, revokeAt))
     if (this.useDatabase) {
       // the other instances read the token from the database when their memory copy is gone
@@ -216,9 +297,23 @@ export class TokenCache {
   }
 
   async invalidateToken(token: string): Promise<void> {
-    this.superseded.delete(token)
-    this.memory.delete(token)
+    this.forget(token)
     await this.collection.deleteMany(tokenFilter(token))
+  }
+
+  /** Like `invalidateToken` for many tokens, with one `deleteMany`. */
+  private async invalidateTokens(tokens: string[]): Promise<void> {
+    if (tokens.length === 0) {
+      return
+    }
+    tokens.forEach(token => this.forget(token))
+    await this.collection.deleteMany({ [TokenCacheKeys.token]: { $in: tokens.map(hashToken) } })
+  }
+
+  /** Removes the token from memory, the database is the caller's concern. */
+  private forget(token: string): void {
+    this.superseded.delete(token)
+    this.memoryRemove(token)
   }
 
   /** Revokes the tokens of a user (password changed, user deleted). `keep` stays valid, so a user who changes the own password stays logged in. */
@@ -226,7 +321,7 @@ export class TokenCache {
     this.users.delete(userId)
     for (const token of this.tokensOfUser(userId)) {
       if (token !== keep) {
-        await this.invalidateToken(token)
+        this.forget(token)
       }
     }
     if (this.useDatabase) {
@@ -245,9 +340,19 @@ export class TokenCache {
     }
   }
 
+  /** The unexpired tokens of a user in memory, from the index. */
   private tokensOfUser(userId: string): string[] {
-    this.evictExpired()
-    return [...this.memory].filter(([, entry]) => entry.user.userId === userId).map(([token]) => token)
+    const now = this.now()
+    const tokens: string[] = []
+    for (const token of [...this.byUser.get(userId) ?? []]) {
+      if ((this.memory.get(token)?.expiresAt ?? 0) <= now) {
+        this.memoryRemove(token)
+      }
+      else {
+        tokens.push(token)
+      }
+    }
+    return tokens
   }
 
   async saveToken(token: string, user: UserInformation, sessionId?: string): Promise<void> {
@@ -280,9 +385,9 @@ export class TokenCache {
     if (sessionIds.length === 0) {
       return
     }
-    for (const [token, entry] of [...this.memory]) {
-      if (entry.sessionId !== undefined && sessionIds.includes(entry.sessionId)) {
-        await this.invalidateToken(token)
+    for (const sessionId of sessionIds) {
+      for (const token of [...this.bySession.get(sessionId) ?? []]) {
+        this.forget(token)
       }
     }
     if (this.useDatabase) {
