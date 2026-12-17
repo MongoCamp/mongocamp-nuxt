@@ -193,6 +193,38 @@ describe.runIf(await reachable())('job queue', () => {
     a.stopped = b.stopped = false
   })
 
+  it('two queues polling an idle queue claim nothing with a constant number of calls, and claim every job once when busy', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [a, b] = [one.core.queue, two.core.queue] as any[]
+    a.stopped = b.stopped = true
+    a.handlers.set('idle', () => undefined)
+    b.handlers.set('idle', () => undefined)
+    try {
+      for (const queue of [a, b]) {
+        const collection = queue.collection
+        vi.spyOn(queue, 'collection', 'get').mockReturnValue(collection)
+        const spy = vi.spyOn(collection, 'findOneAndUpdate')
+        expect(await queue.claimMany(8)).toEqual([])
+        // 1 probe per phase (pending, expired lease), not 8
+        expect(spy).toHaveBeenCalledTimes(2)
+        vi.restoreAllMocks()
+      }
+      const ids = new Set<string>()
+      for (let n = 0; n < 9; n++) {
+        ids.add((await one.core.enqueue('idle', { n })).id)
+      }
+      const results = await Promise.all([a.claimMany(4), b.claimMany(4), a.claimMany(4), b.claimMany(4)])
+      const claimed = results.flat().map((job: { _id: ObjectId }) => job._id.toHexString())
+      expect(claimed).toHaveLength(9)
+      expect(new Set(claimed)).toEqual(ids)
+    }
+    finally {
+      a.handlers.delete('idle')
+      b.handlers.delete('idle')
+      a.stopped = b.stopped = false
+    }
+  })
+
   it('claimMany keeps the jobs it claimed when one of the parallel claims rejects, and throws when none succeeded', async () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const queue = one.core.queue as any

@@ -281,7 +281,8 @@ export class JobQueue {
   }
 
   /**
-   * Up to `limit` due jobs, each claimed by its own atomic findOneAndUpdate (so no job is claimed twice), the updates of a pass in parallel.
+   * Up to `limit` due jobs, each claimed by its own atomic findOneAndUpdate (so no job is claimed twice). Each phase claims one job first (an empty phase costs one call),
+   * then the remaining slots in parallel.
    * Pending jobs first by runAt, then jobs whose lease ran out by lockedUntil: each is a single-state query that its index answers in
    * sort order, where one $or sorted by runAt would merge two index scans in memory.
    */
@@ -298,20 +299,26 @@ export class JobQueue {
     ]
     const claimed: QueuedJobDocument[] = []
     for (const { filter, sort, time } of phases) {
-      const attempts = Array.from({ length: limit - claimed.length }, () => this.collection.findOneAndUpdate(filter, update, { sort, returnDocument: 'after' }))
-      const results = await Promise.allSettled(attempts)
-      // the parallel updates finish in any order: the oldest runs first
-      const got = results.flatMap(result => result.status === 'fulfilled' && result.value !== null ? [result.value] : [])
-      claimed.push(...got.sort((x, y) => time(x) - time(y)))
-      // jobs already claimed must still run (else they wait for their lease to run out); the error shows again on the next poll
-      const failed = results.find(result => result.status === 'rejected')
-      if (failed !== undefined && claimed.length === 0) {
-        throw (failed as PromiseRejectedResult).reason
-      }
-      if (failed !== undefined) {
+      const claimOne = () => this.collection.findOneAndUpdate(filter, update, { sort, returnDocument: 'after' })
+      // one probe first: an empty phase (the idle poll) costs 1 call, whatever the limit; it also claims the oldest job of the phase
+      const first = await claimOne().then(value => ({ value }), (reason: unknown) => ({ reason }))
+      if ('reason' in first) {
+        // jobs already claimed in an earlier phase must still run (else they wait for their lease to run out); the error shows again on the next poll
+        if (claimed.length === 0) {
+          throw first.reason
+        }
         break
       }
-      if (claimed.length >= limit) {
+      if (first.value === null) {
+        continue
+      }
+      claimed.push(first.value)
+      // the phase has jobs: the rest of the slots in parallel (the parallel updates finish in any order: the oldest runs first)
+      const results = await Promise.allSettled(Array.from({ length: limit - claimed.length }, claimOne))
+      const got = results.flatMap(result => result.status === 'fulfilled' && result.value !== null ? [result.value] : [])
+      claimed.push(...got.sort((x, y) => time(x) - time(y)))
+      // jobs already claimed must still run; the error shows again on the next poll
+      if (results.some(result => result.status === 'rejected') || claimed.length >= limit) {
         break
       }
     }
