@@ -66,7 +66,7 @@ function bucketStorage(db: Db, bucketName: string): BackupStorage {
       }
       return bucket.openDownloadStream(file._id) as unknown as Readable
     },
-    ids: async () => [...new Set((await bucket.find({}, { projection: { metadata: 1 } }).toArray()).map(file => String(file.metadata?.backupId ?? '')).filter(id => id !== ''))],
+    ids: async () => (await db.collection(`${bucketName}.files`).distinct('metadata.backupId')).map(id => String(id ?? '')).filter(id => id !== ''),
     remove: async (id) => {
       for (const file of await bucket.find({ 'metadata.backupId': id }).toArray()) {
         await bucket.delete(file._id)
