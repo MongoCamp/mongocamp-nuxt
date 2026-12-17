@@ -1,3 +1,5 @@
+import { DefaultTokenRefreshIntervalMs as DefaultIntervalMs, MinTokenRefreshIntervalMs as MinIntervalMs } from './tokenRefreshDefaults'
+
 /**
  * The token refresh timer of `useMongocampAuth()` as a pure function (3.0.0): the composable passes `import.meta.client`, which is a
  * compile-time constant and cannot be set in unit tests; the tests pass `isClient` and fake timers.
@@ -31,10 +33,6 @@ export interface TokenRefresh {
   /** One refresh now (what the timer calls, it skips a hidden tab). */
   tick: () => Promise<void>
 }
-
-// same values as the clamp of the module (src/module.ts), which cannot be imported here
-const MinIntervalMs = 5000
-const DefaultIntervalMs = 30000
 
 const isHidden = () => typeof document !== 'undefined' && document.hidden
 

@@ -3,6 +3,7 @@ import { addCustomTab } from '@nuxt/devtools-kit'
 import { addImports, addImportsDir, addPlugin, addServerHandler, addServerImports, addServerPlugin, addServerTemplate, addTypeTemplate, createResolver, defineNuxtModule, resolveFiles, updateTemplates, useLogger } from '@nuxt/kit'
 import { defu } from 'defu'
 import { name, version } from '../package.json'
+import { DefaultTokenRefreshIntervalMs, MinTokenRefreshIntervalMs } from './runtime/utils/tokenRefreshDefaults'
 import type { ResolvedServerOptions, ServerOptions } from './server-options'
 import { resolveClientUrl, resolveServerOptions } from './server-options'
 import { CollectionFilePattern, collectionDirs, CollectionsVirtualModule, collectionsServerTemplate, collectionsTypeTemplate, collectionsVirtualModuleTypes, definitionsServerTemplate, definitionsVirtualModuleTypes, MigrationsSubdir, MigrationsVirtualModule, scanCollections, SeedsSubdir, SeedsVirtualModule, subDirs, BucketsSubdir, BucketsVirtualModule, bucketsTypeTemplate } from './collections-scan'
@@ -60,7 +61,7 @@ export default defineNuxtModule<ModuleOptions>({
   defaults: {
     paginationSize: 500,
     refreshToken: false,
-    tokenRefreshInterval: 30000,
+    tokenRefreshInterval: DefaultTokenRefreshIntervalMs,
     sessionMaxAge: 60 * 60 * 24 * 30, // 30 days
   },
 
@@ -87,9 +88,9 @@ export default defineNuxtModule<ModuleOptions>({
       logger.warn(`paginationSize of ${options.paginationSize} is below the minimum of 10, falling back to 500`)
       options.paginationSize = 500
     }
-    if (!options.tokenRefreshInterval || options.tokenRefreshInterval < 5000) {
-      logger.warn(`tokenRefreshInterval of ${options.tokenRefreshInterval} is below the minimum of 5000, falling back to 30000`)
-      options.tokenRefreshInterval = 30000
+    if (!options.tokenRefreshInterval || options.tokenRefreshInterval < MinTokenRefreshIntervalMs) {
+      logger.warn(`tokenRefreshInterval of ${options.tokenRefreshInterval} is below the minimum of ${MinTokenRefreshIntervalMs}, falling back to ${DefaultTokenRefreshIntervalMs}`)
+      options.tokenRefreshInterval = DefaultTokenRefreshIntervalMs
     }
     if (!options.sessionMaxAge || options.sessionMaxAge <= 0) {
       options.sessionMaxAge = 60 * 60 * 24 * 30
