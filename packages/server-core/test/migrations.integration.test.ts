@@ -1,11 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { MongoClient } from 'mongodb'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { MigrationDefinition, MongocampServer } from '../src'
 import { createMongocampServer, defineMongocampMigration, migrations } from '../src'
 import { tryLock } from '../src/system/lock'
 
 // 2.11.0 (plan 11 phase 1): migrations — applied once and in order, recorded, failures stop the start, one instance runs them (lease)
+
+// every test starts a server and writes to a database: the 5 s default timed out when the whole suite runs in parallel
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
 
 const mongoUrl = process.env.MONGO_URL ?? 'mongodb://localhost:27017'
 const replicaSetUrl = process.env.MONGO_RS_URL

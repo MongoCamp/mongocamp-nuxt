@@ -12,6 +12,9 @@ import { verifyPassword } from '../src/auth/password'
 
 // 2.10.0 (plan 10 phase 16): the command line `mongocamp`, run in process against a fresh database
 
+// the commands start a server and write to a database: the 5 s default timed out when the whole suite runs in parallel
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
+
 const mongoUrl = process.env.MONGO_URL ?? 'mongodb://localhost:27017'
 
 async function reachable(): Promise<boolean> {
