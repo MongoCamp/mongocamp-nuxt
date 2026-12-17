@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Decimal128, Double, Int32, Long, MongoClient, ObjectId } from 'mongodb'
@@ -260,6 +260,57 @@ describe.runIf(await reachable())('backup and restore', () => {
     expect(backups[0]!.collections.map(entry => entry.name)).not.toContain('orders')
     const response = await server.admin.fetch('/system/backups')
     expect((await response.json() as unknown[]).length).toBe(2)
+  })
+
+  it('the directory storage lists only directories (backups), keeps the newest BACKUP_RETENTION and survives a missing directory', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'mongocamp-backup-ids-'))
+    const base = join(root, 'not-yet')
+    const other = await createMongocampTestServer({ config: { BACKUP_DIRECTORY: base, BACKUP_RETENTION: 2 } })
+    try {
+      // the directory does not exist yet: nothing listed, no error
+      expect(await listBackups(other.core.context)).toEqual([])
+      await other.core.context.database.db().collection('mc_things').insertOne({ n: 1 })
+      await mkdir(join(base, '1999-old-without-manifest'), { recursive: true })
+      await writeFile(join(base, 'stray-file.txt'), 'not a backup')
+      for (let i = 0; i < 3; i++) {
+        await runBackup(other.core.context, { collections: ['mc_things'] })
+      }
+      // the two newest remain, the older ones (also the one without a manifest) are removed, the stray file is not a backup and stays
+      const names = (await readdir(base)).sort()
+      expect(names).toContain('stray-file.txt')
+      expect(names.filter(name => name !== 'stray-file.txt')).toHaveLength(2)
+      expect(await listBackups(other.core.context)).toHaveLength(2)
+    }
+    finally {
+      await other.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('the GridFS storage counts a backup once however many files it has, and ignores files without a backup id', async () => {
+    const other = await createMongocampTestServer({ config: { BACKUP_RETENTION: 2 } })
+    try {
+      const db = other.core.context.database.db()
+      await db.collection('mc_things').insertMany([{ n: 1 }, { n: 2 }])
+      const files = db.collection(`${other.core.context.database.internalCollectionName('backups')}.files`)
+      await files.insertMany([
+        { filename: 'x/empty', length: 0, chunkSize: 1, uploadDate: new Date(), metadata: { backupId: '' } },
+        { filename: 'x/null', length: 0, chunkSize: 1, uploadDate: new Date(), metadata: { backupId: null } },
+        { filename: 'x/none', length: 0, chunkSize: 1, uploadDate: new Date() },
+      ])
+      // each backup has a file per collection and the manifest, all with the same backupId
+      for (let i = 0; i < 3; i++) {
+        await runBackup(other.core.context, { collections: ['mc_things', 'mc_settings'] })
+      }
+      expect(await listBackups(other.core.context)).toHaveLength(2)
+      // retention removed one backup (all its files), never the files without id
+      expect(await files.countDocuments({ 'metadata.backupId': { $nin: ['', null] }, 'filename': /^[^x]/ })).toBeGreaterThan(0)
+      expect(await files.countDocuments({ filename: /^x\// })).toBe(3)
+      expect((await files.distinct('metadata.backupId')).filter(id => typeof id === 'string' && id !== '')).toHaveLength(2)
+    }
+    finally {
+      await other.close()
+    }
   })
 
   it('writes into a directory with BACKUP_DIRECTORY', async () => {
