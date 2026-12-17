@@ -146,6 +146,44 @@ describe('useMongocampLive', () => {
     live.stop()
   })
 
+  it('doubles the reconnect delay up to 30 s and starts again at 1 s after a connection that worked', async () => {
+    vi.useFakeTimers()
+    documentApi.listDocuments.mockResolvedValue([])
+    const worked = sseResponse()
+    fetchMock.mockRejectedValue(new Error('down'))
+    const live = useMongocampLive('live_orders', { immediate: false })
+    await live.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    let calls = 1
+    // each failure waits twice as long as the one before, the cap is 30 s and stays
+    for (const delay of [1000, 2000, 4000, 8000, 16_000, 30_000, 30_000]) {
+      await vi.advanceTimersByTimeAsync(delay - 1)
+      expect(fetchMock).toHaveBeenCalledTimes(calls)
+      await vi.advanceTimersByTimeAsync(1)
+      calls++
+      expect(fetchMock).toHaveBeenCalledTimes(calls)
+    }
+    // the next connection works, then it is lost: the delay is back at 1 s
+    fetchMock.mockResolvedValueOnce(worked.response)
+    await vi.advanceTimersByTimeAsync(30_000)
+    calls++
+    expect(fetchMock).toHaveBeenCalledTimes(calls)
+    expect(live.status.value).toBe('live')
+    fetchMock.mockRejectedValue(new Error('down'))
+    worked.end()
+    await vi.advanceTimersByTimeAsync(999)
+    expect(fetchMock).toHaveBeenCalledTimes(calls)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(calls + 1)
+    // and doubles again from there
+    await vi.advanceTimersByTimeAsync(1999)
+    expect(fetchMock).toHaveBeenCalledTimes(calls + 1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(fetchMock).toHaveBeenCalledTimes(calls + 2)
+    live.stop()
+  })
+
   it('does not grow a patched list beyond its rows: a new document on a full list loads the page (2.5.0)', async () => {
     documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada')])
     const stream = sseResponse()
