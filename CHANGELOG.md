@@ -1,6 +1,73 @@
 # Changelog
 
 
+## v3.5.0
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.4.0...v3.5.0)
+
+### 🔥 Performance
+
+- **auth:** Pause token refresh in hidden tabs and default to 30s ([23db695](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/23db695))
+- **admin:** Load roles for the user list with one query ([5cda180](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5cda180))
+- **auth:** Share the user lookup between tokens when revalidating ([ec93b2d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/ec93b2d))
+- **webhooks:** Read the documents of an event once for all webhooks ([bf74f04](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/bf74f04))
+- **outbox:** Claim and delete outbox entries in batches ([0eab66a](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/0eab66a))
+- **queue:** Claim jobs in batches without an in-memory sort ([f474736](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/f474736))
+- **auth:** Bound the token cache and index it by user and session ([f4bb7cb](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/f4bb7cb))
+- **live:** Pause and back off polling, use a shallow ref for documents ([c52d690](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/c52d690))
+- **rate-limit:** Count each request with a single Mongo round trip ([a512a54](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/a512a54))
+- **webhooks:** Look webhooks up by id without copying the list ([263d985](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/263d985))
+- **webhooks:** Add a timeout per webhook ([5d77959](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5d77959))
+- **backup:** Read only the backup ids instead of all file metadata ([ab76bda](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/ab76bda))
+- **embedding:** Page the backfill by _id instead of one long cursor ([86afc1f](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/86afc1f))
+- **queue:** Probe each claim phase with one claim before batching ([ad64609](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/ad64609))
+- **auth:** Share the first user read between tokens of one user ([1583242](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/1583242))
+
+### 🩹 Fixes
+
+- **auth:** Stop the token cache sweep from restarting after close ([b0be682](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/b0be682))
+- **auth:** Run one token refresh at a time and clamp the interval ([62c1639](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/62c1639))
+- **live:** Ignore the result of a superseded load ([df4cf8a](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/df4cf8a))
+- **auth:** Share one user read between concurrent token revalidations ([e5bf06e](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/e5bf06e))
+- **webhooks:** Let a PATCH with timeoutMs null remove the timeout ([e8a6b61](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/e8a6b61))
+- **auth:** Share the first load of a token between concurrent requests ([cbd587f](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/cbd587f))
+- **auth:** Allow a runtime refresh interval below the module minimum ([566ee4c](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/566ee4c))
+
+### 💅 Refactors
+
+- **live:** Remove the unreachable pollDelay reset in apply ([be97c92](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/be97c92))
+- **auth:** Define the token refresh interval limits in one place ([6fdd3ba](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/6fdd3ba))
+- **live:** Extract applyPatchEvent and benchmark it ([7adfa08](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/7adfa08))
+
+### 📦 Build
+
+- **api:** Regenerate the client for the webhook timeoutMs field ([5aa2f55](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5aa2f55))
+- **bench:** Add vitest microbenchmarks with a baseline comparison ([0e64ed0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/0e64ed0))
+
+### ✅ Tests
+
+- **auth:** Cover profilesOf ([24e789e](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/24e789e))
+- **server:** Cover webhook timeout bounds and rate-limit clock skew ([4566313](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/4566313))
+- **outbox:** Cover a throwing listener and partial claims ([48f1475](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/48f1475))
+- **webhooks:** Cover the document cache of an event ([055326b](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/055326b))
+- **queue:** Cover a partial failure of claimMany ([139501a](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/139501a))
+- **backup:** Cover listing and retention of backups ([cbc1c7f](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/cbc1c7f))
+- **embedding:** Cover documents inserted during the paged backfill ([4779ae2](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/4779ae2))
+- **live:** Cover the reconnect backoff ([17e0348](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/17e0348))
+- **perf:** Add call-count budgets for the hot paths ([263db5d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/263db5d))
+- **perf:** Tighten the first load budget and scope the backup spy ([0423fc9](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/0423fc9))
+- **server:** Raise the timeouts of the cli and migration tests ([a27a2d5](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/a27a2d5))
+- **auth:** Make the first-load token tests independent of timing ([a9c4779](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/a9c4779))
+
+### 🤖 CI
+
+- **bench:** Compare benchmarks against the base commit on the same runner ([e6ad365](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/e6ad365))
+- **bench:** Skip the bench run for pushes that only change docs ([553c6ff](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/553c6ff))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.4.0
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.3.1...v3.4.0)
