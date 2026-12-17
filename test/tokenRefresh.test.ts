@@ -148,7 +148,7 @@ describe('scheduleRefresh', () => {
   })
 })
 
-// the interval is clamped by the module (module.ts: missing, NaN, 0 and below 5000 fall back to 30000), `scheduleRefresh` takes it as given
+// the interval is clamped by the module (module.ts: missing, NaN, 0 and below 5000 fall back to 30000), `scheduleRefresh` only rejects unusable values (below 1000, NaN) and allows a lower runtime override
 describe('tokenRefreshInterval', () => {
   beforeEach(() => {
     vi.useFakeTimers()
@@ -198,14 +198,22 @@ describe('tokenRefreshInterval', () => {
     expect(warn).not.toHaveBeenCalled()
   })
 
-  it.each([0, -1, Number.NaN])('scheduleRefresh does not start an interval of %s', async (intervalMs) => {
+  const startedDelay = (intervalMs: number) => {
     const spy = vi.spyOn(globalThis, 'setInterval')
     const timer = scheduleRefresh({ isClient: true, enabled: true, intervalMs, state: {}, refresh: vi.fn(async () => undefined), onError: vi.fn() })
     timer.start()
     const delay = spy.mock.calls[0]?.[1]
     timer.stop()
     spy.mockRestore()
-    expect(delay).toBeGreaterThanOrEqual(5000)
+    return delay
+  }
+
+  it.each([0, -1, Number.NaN, 999])('scheduleRefresh falls back to 30000 for %s', (intervalMs) => {
+    expect(startedDelay(intervalMs)).toBe(30000)
+  })
+
+  it.each([1000, 2500])('scheduleRefresh keeps the runtime override of %s', (intervalMs) => {
+    expect(startedDelay(intervalMs)).toBe(intervalMs)
   })
 
   it('with the clamped value a minute of fake time is two refreshes, not a hot loop', async () => {

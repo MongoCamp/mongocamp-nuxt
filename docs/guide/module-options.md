@@ -33,7 +33,7 @@ export default defineNuxtConfig({
 | `apiKey` | `string` | — | API key of a technical user. Stored only in the private runtime config. `useMongocampEventApi(event)` in server code uses it automatically. |
 | `paginationSize` | `number` | `500` | Default rows per page for the search and list composables. Values below 10 fall back to the default. |
 | `refreshToken` | `boolean` | `false` | Refreshes the session token on an interval after login. |
-| `tokenRefreshInterval` | `number` | `30000` | Refresh interval in milliseconds. Values below 5000 fall back to the default. A hidden tab skips the refresh and refreshes as soon as it is visible again. |
+| `tokenRefreshInterval` | `number` | `30000` | Refresh interval in milliseconds. Values below 5000 fall back to the default (the runtime only rejects values below 1000, so an environment override can go lower, e.g. in tests). A hidden tab skips the refresh and refreshes as soon as it is visible again. |
 | `sessionMaxAge` | `number` | `2592000` (30 days) | Max age in seconds of the `mongocamp-session` cookie. Values ≤ 0 fall back to the default. |
 
 A missing `url` without the embedded server fails `nuxi dev`, `nuxi build` and `nuxi generate`. It does not fail `nuxi prepare`, so type stubs and IDE support work without a configured backend.

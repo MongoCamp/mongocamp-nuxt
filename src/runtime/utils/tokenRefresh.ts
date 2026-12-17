@@ -1,4 +1,4 @@
-import { DefaultTokenRefreshIntervalMs as DefaultIntervalMs, MinTokenRefreshIntervalMs as MinIntervalMs } from './tokenRefreshDefaults'
+import { DefaultTokenRefreshIntervalMs as DefaultIntervalMs, MinRuntimeTokenRefreshIntervalMs as MinIntervalMs } from './tokenRefreshDefaults'
 
 /**
  * The token refresh timer of `useMongocampAuth()` as a pure function (3.0.0): the composable passes `import.meta.client`, which is a
