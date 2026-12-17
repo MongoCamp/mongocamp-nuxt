@@ -138,7 +138,6 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
   }
 
   const apply = (event: string, data: Record<string, unknown>): void => {
-    pollDelay = options.pollInterval ?? 5000
     // 2.10.0: `refresh` — too many documents refer to a changed document (followRefs)
     if (event === 'reset' || event === 'refresh') {
       void reload()

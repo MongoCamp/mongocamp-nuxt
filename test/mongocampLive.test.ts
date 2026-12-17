@@ -400,9 +400,6 @@ describe('useMongocampLive', () => {
       live.stop()
     })
 
-    // The reset of the delay by a live event (`apply`, mongocampLive.ts:132) cannot be reached while polling: polling starts only after a 501
-    // and no stream is open then, so that line is dead code.
-
     it('a stale response of a slow visibility load does not overwrite a newer poll result', async () => {
       vi.useFakeTimers()
       let release!: (documents: unknown[]) => void
