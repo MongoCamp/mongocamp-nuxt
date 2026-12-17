@@ -260,6 +260,31 @@ describe('token cache memory', () => {
     expect(expectConsistent(cache).size).toBe(1)
   })
 
+  it('a write after close does not start the sweep timer again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const cache = create({ sweepIntervalMs: 1000 })
+    await newToken(cache)
+    expect(vi.getTimerCount()).toBe(1)
+    cache.close()
+    expect(vi.getTimerCount()).toBe(0)
+    // saveToken and a validateToken that reads the database both end in memoryPut
+    await newToken(cache)
+    cache.refreshUserTokens(user)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('a validateToken after close does not start the sweep timer again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const writer = create()
+    const token = await newToken(writer)
+    writer.close()
+    const cache = create({ sweepIntervalMs: 1000 })
+    cache.close()
+    // not in memory of this instance: read from the database, then put into memory
+    expect(await cache.validateToken(token)).toBeDefined()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('keeps the indexes consistent through invalidation, supersede and refresh', async () => {
     const cache = create()
     const a = `token-${randomBytes(8).toString('hex')}`

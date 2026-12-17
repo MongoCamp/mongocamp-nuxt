@@ -85,6 +85,7 @@ export class TokenCache {
   private readonly byUser = new Map<string, Set<string>>()
   private readonly bySession = new Map<string, Set<string>>()
   private sweepTimer: ReturnType<typeof setInterval> | undefined
+  private closed = false
   // tokens that were replaced by a refresh: token -> epoch millis from which they are no longer valid
   private readonly superseded = new Map<string, number>()
   // users read for a revalidation, shared by all tokens of a user: userId -> user and the end of its lifetime
@@ -101,6 +102,7 @@ export class TokenCache {
 
   /** Stops the sweep of expired entries. */
   close(): void {
+    this.closed = true
     clearInterval(this.sweepTimer)
     this.sweepTimer = undefined
   }
@@ -162,7 +164,7 @@ export class TokenCache {
     while (this.memory.size > max) {
       this.memoryRemove(this.memory.keys().next().value as string)
     }
-    if (this.sweepTimer === undefined) {
+    if (!this.closed && this.sweepTimer === undefined) {
       this.sweepTimer = setInterval(() => this.sweep(), this.options.sweepIntervalMs ?? DefaultSweepIntervalMs)
       this.sweepTimer.unref()
     }
