@@ -118,10 +118,16 @@ export class MemoryRateLimitStore implements RateLimitStore {
   }
 }
 
+/**
+ * One document per key (`_id` `<key>#s`) with the counters of the current window (`index`) and the previous one. Documents of the former
+ * layout (`<key>#<window index>`) are not read anymore and expire by their TTL (the previous window of a key counts once as empty).
+ */
 interface WindowDocument {
   _id: string
   key: string
-  count: number
+  index: number
+  current: number
+  previous: number
   expiresAt: Date
 }
 
@@ -141,29 +147,49 @@ export class MongoRateLimitStore implements RateLimitStore {
     return this.indexes
   }
 
+  /** One round trip: the window is rotated and counted in a single pipeline update (atomic across instances). */
   private async state(key: string, windowMs: number, increment: number): Promise<RateLimitState> {
     await this.ensureIndexes()
     const now = this.clock()
     const index = Math.floor(now / windowMs)
-    const expiresAt = new Date((index + 2) * windowMs)
-    let current: number
+    const _id = `${key}#s`
+    let found: WindowDocument | null
     if (increment > 0) {
+      // a document of a later window (clock skew between instances) is not rotated back
+      const stale = { $lt: [{ $ifNull: ['$index', -1] }, index] }
+      const same = { $gte: [{ $ifNull: ['$index', -1] }, index] }
+      const update = [{
+        $set: {
+          key,
+          previous: { $switch: { branches: [{ case: same, then: { $ifNull: ['$previous', 0] } }, { case: { $eq: [{ $ifNull: ['$index', -1] }, index - 1] }, then: { $ifNull: ['$current', 0] } }], default: 0 } },
+          current: { $add: [{ $cond: [stale, 0, { $ifNull: ['$current', 0] }] }, increment] },
+          index: { $max: [{ $ifNull: ['$index', -1] }, index] },
+          expiresAt: { $max: [{ $ifNull: ['$expiresAt', new Date(0)] }, new Date((index + 2) * windowMs)] },
+        },
+      }]
       try {
-        const updated = await this.collection.findOneAndUpdate({ _id: `${key}#${index}` }, { $inc: { count: increment }, $setOnInsert: { key, expiresAt } }, { upsert: true, returnDocument: 'after' })
-        current = updated?.count ?? increment
+        found = await this.collection.findOneAndUpdate({ _id }, update, { upsert: true, returnDocument: 'after' })
       }
       catch (error) {
-        // two instances inserted the window at the same time: count again
+        // two instances inserted the document at the same time: count again
         if (!(error instanceof MongoServerError && Number(error.code) === 11000)) {
           throw error
         }
-        current = (await this.collection.findOneAndUpdate({ _id: `${key}#${index}` }, { $inc: { count: increment } }, { returnDocument: 'after' }))?.count ?? increment
+        found = await this.collection.findOneAndUpdate({ _id }, update, { returnDocument: 'after' })
       }
     }
     else {
-      current = (await this.collection.findOne({ _id: `${key}#${index}` }))?.count ?? 0
+      found = await this.collection.findOne({ _id })
     }
-    const previous = (await this.collection.findOne({ _id: `${key}#${index - 1}` }))?.count ?? 0
+    let current = 0
+    let previous = 0
+    if (found !== null && found.index >= index) {
+      current = found.current
+      previous = found.previous
+    }
+    else if (found !== null && found.index === index - 1) {
+      previous = found.current
+    }
     return weighted(current, previous, windowMs, now)
   }
 
