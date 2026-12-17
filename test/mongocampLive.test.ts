@@ -1,6 +1,7 @@
 import { ObjectId } from 'bson'
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import type { Ref } from 'vue'
+import { computed, isReactive, watch } from 'vue'
 import { ResponseError } from '../src/runtime/api'
 import { createSseParser } from '../src/runtime/utils/sse'
 
@@ -193,7 +194,8 @@ describe('useMongocampLive', () => {
   })
 
   it('polls without a replica set (501), and stops on 401', async () => {
-    documentApi.listDocuments.mockResolvedValue([])
+    let loads = 0
+    documentApi.listDocuments.mockImplementation(async () => [wire(a, 'Ada', ++loads)])
     fetchMock.mockResolvedValue(new Response('', { status: 501 }))
     const polled = useMongocampLive('live_orders', { pollInterval: 50, immediate: false })
     await polled.start()
@@ -233,5 +235,109 @@ describe('useMongocampLive', () => {
     const live = useMongocampLive('live_orders', { immediate: false })
     expectTypeOf(live.documents).toEqualTypeOf<Ref<LiveOrder[]>>()
     expectTypeOf(useMongocampLive<{ text: string }>('notes', { immediate: false }).documents).toEqualTypeOf<Ref<Array<{ text: string }>>>()
+  })
+
+  describe('polling (no replica set)', () => {
+    let hiddenState = false
+    const setHidden = (value: boolean) => {
+      hiddenState = value
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    beforeEach(() => {
+      hiddenState = false
+      vi.stubGlobal('document', Object.defineProperty(new EventTarget(), 'hidden', { get: () => hiddenState }))
+      fetchMock.mockResolvedValue(new Response('', { status: 501 }))
+    })
+
+    it('pauses while the tab is hidden, loads once when it is visible again and removes the listener on stop', async () => {
+      documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada')])
+      const live = useMongocampLive('live_orders', { pollInterval: 20, immediate: false })
+      await live.start()
+      await tick(10)
+      const removed = vi.spyOn(document, 'removeEventListener')
+      setHidden(true)
+      const calls = documentApi.listDocuments.mock.calls.length
+      await tick(150)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(calls)
+      setHidden(false)
+      await tick(5)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(calls + 1)
+      live.stop()
+      expect(removed).toHaveBeenCalledWith('visibilitychange', expect.any(Function))
+      const stopped = documentApi.listDocuments.mock.calls.length
+      setHidden(true)
+      setHidden(false)
+      await tick(60)
+      expect(documentApi.listDocuments).toHaveBeenCalledTimes(stopped)
+    })
+
+    it('does not reassign an unchanged result, but does when a document changes without its id', async () => {
+      documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada')])
+      const live = useMongocampLive('live_orders', { pollInterval: 10, immediate: false })
+      await live.start()
+      const first = live.documents.value
+      await tick(60)
+      expect(documentApi.listDocuments.mock.calls.length).toBeGreaterThan(2)
+      expect(live.documents.value).toBe(first)
+      documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada', 7)])
+      await live.reload()
+      expect(live.documents.value).not.toBe(first)
+      expect(live.documents.value[0]!.qty).toBe(7)
+      // a version marker that is the same keeps the list, a new one replaces it
+      documentApi.listDocuments.mockResolvedValue([{ ...wire(a, 'Ada', 7), updatedAt: { $date: '2026-01-01T00:00:00Z' } }])
+      await live.reload()
+      const marked = live.documents.value
+      documentApi.listDocuments.mockResolvedValue([{ ...wire(a, 'Ada', 7), updatedAt: { $date: '2026-01-01T00:00:00Z' } }])
+      await live.reload()
+      expect(live.documents.value).toBe(marked)
+      documentApi.listDocuments.mockResolvedValue([{ ...wire(a, 'Ada', 7), updatedAt: { $date: '2026-02-01T00:00:00Z' } }])
+      await live.reload()
+      expect(live.documents.value).not.toBe(marked)
+      live.stop()
+    })
+
+    it('backs off after unchanged or failed polls and starts again after a change', async () => {
+      documentApi.listDocuments.mockResolvedValue([])
+      const live = useMongocampLive('live_orders', { pollInterval: 20, immediate: false })
+      await live.start()
+      await tick(300)
+      // without backoff 300 ms / 20 ms would be about 15 loads; with it 20, 40, 80, 160 gives 1 + 3
+      expect(documentApi.listDocuments.mock.calls.length).toBeLessThanOrEqual(5)
+      live.stop()
+
+      documentApi.listDocuments.mockReset()
+      documentApi.listDocuments.mockRejectedValue(new Error('down'))
+      const failing = useMongocampLive('live_orders', { pollInterval: 20, immediate: false })
+      await failing.start()
+      await tick(300)
+      expect(documentApi.listDocuments.mock.calls.length).toBeLessThanOrEqual(5)
+      failing.stop()
+    })
+  })
+
+  it('keeps the documents shallow and replaces the list on a patch, so consumers react', async () => {
+    documentApi.listDocuments.mockResolvedValue([wire(a, 'Ada'), wire(b, 'Bob')])
+    const stream = sseResponse()
+    fetchMock.mockResolvedValue(stream.response)
+    const live = useMongocampLive('live_orders', { immediate: false })
+    await live.start()
+    await tick()
+    const names = computed(() => live.documents.value.map(document => document.customer))
+    const seen: unknown[] = []
+    watch(live.documents, list => seen.push(list.length))
+    expect(isReactive(live.documents.value)).toBe(false)
+    expect(isReactive(live.documents.value[0])).toBe(false)
+    const before = live.documents.value
+    stream.send('upsert', { id: { $oid: b.toHexString() }, document: wire(b, 'Bobby') })
+    await tick(5)
+    expect(live.documents.value).not.toBe(before)
+    expect(live.documents.value[0]).toBe(before[0])
+    expect(names.value).toEqual(['Ada', 'Bobby'])
+    stream.send('remove', { id: { $oid: a.toHexString() } })
+    stream.send('upsert', { id: { $oid: b.toHexString() }, document: wire(b, 'Bo', 3) })
+    await tick(10)
+    expect(names.value).toEqual(['Bo'])
+    expect(seen).toEqual([2, 1, 1])
+    live.stop()
   })
 })

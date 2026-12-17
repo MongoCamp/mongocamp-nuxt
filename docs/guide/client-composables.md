@@ -191,7 +191,9 @@ const { documents, status, error, stop, reload } = useMongocampLive('orders', { 
 
 `expand` works here too (2.4): the first load and every changed document come with the referenced documents. A change of a referenced document (the customer) does not update the list.
 
-The documents are loaded typed and decoded and kept in sync with the [live updates](/server/documents#live-updates) of the server: an inserted or changed order appears, one that no longer matches the filter or is deleted goes. With `sort` or `page` every change loads the page again (`mode: 'refetch'`), else the list is patched. A lost connection is opened again and resumes where it stopped. Without a replica set the server cannot stream: `status` is `polling` and the list is loaded every `pollInterval` (default 5 s). In a component it starts when mounted and stops when unmounted; `immediate: false` and `start()` for other places.
+The documents are loaded typed and decoded and kept in sync with the [live updates](/server/documents#live-updates) of the server: an inserted or changed order appears, one that no longer matches the filter or is deleted goes. With `sort` or `page` every change loads the page again (`mode: 'refetch'`), else the list is patched. A lost connection is opened again and resumes where it stopped. Without a replica set the server cannot stream: `status` is `polling` and the list is loaded every `pollInterval` (default 5 s). While the tab is hidden polling pauses and one load runs when it is visible again; polls that fail or bring no change wait longer (up to 60 s), and the list is only replaced when it changed. In a component it starts when mounted and stops when unmounted; `immediate: false` and `start()` for other places.
+
+`documents` is a shallow ref: the list is replaced on every change and the documents are plain objects, not deep reactive proxies. Replace or reload to change them; mutating a document in place (`documents.value[0].qty = 1`) does not re-render.
 
 With an external server, the module types collections only when `server.collectionsDir` is set. You can also declare the types yourself:
 

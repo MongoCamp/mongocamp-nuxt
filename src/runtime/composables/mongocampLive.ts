@@ -1,5 +1,4 @@
-import type { Ref } from 'vue'
-import { getCurrentInstance, getCurrentScope, onMounted, onScopeDispose, ref } from 'vue'
+import { getCurrentInstance, getCurrentScope, onMounted, onScopeDispose, ref, shallowRef } from 'vue'
 import type { MongocampCollectionName, MongocampDocument, MongocampExpandedDocument, MongocampExpandPath } from '../types/collections'
 import { documentId, fromExtendedJson } from '../utils/extendedJson'
 import { createSseParser } from '../utils/sse'
@@ -26,7 +25,50 @@ export type { LiveOptions, LiveState, LiveStatus } from '../types/live'
 
 const MaxBackoff = 30_000
 const RefetchDebounce = 200
+const MaxPollBackoff = 60_000
 let pollingExplained = false
+
+/** Structural equality of two documents (ObjectId, Date and other BSON values included). */
+function sameValue(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) {
+    return true
+  }
+  if (typeof x !== 'object' || typeof y !== 'object' || x === null || y === null) {
+    return false
+  }
+  if (x instanceof Date || y instanceof Date) {
+    return x instanceof Date && y instanceof Date && x.getTime() === y.getTime()
+  }
+  if (Array.isArray(x) || Array.isArray(y)) {
+    return Array.isArray(x) && Array.isArray(y) && x.length === y.length && x.every((entry, index) => sameValue(entry, y[index]))
+  }
+  const hex = (value: object) => (typeof (value as { toHexString?: unknown }).toHexString === 'function' ? (value as { toHexString: () => string }).toHexString() : undefined)
+  if (hex(x) !== undefined || hex(y) !== undefined) {
+    return hex(x) === hex(y)
+  }
+  const plain = (value: object) => Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null
+  if (!plain(x) || !plain(y)) {
+    return JSON.stringify(x) === JSON.stringify(y)
+  }
+  const keys = Object.keys(x)
+  return keys.length === Object.keys(y).length && keys.every(key => key in y && sameValue((x as Record<string, unknown>)[key], (y as Record<string, unknown>)[key]))
+}
+
+/** Same ids in the same order; a version marker (`updatedAt` / `_rev`) present on both decides, else the documents are compared structurally. */
+function sameDocuments(current: Record<string, unknown>[], next: Record<string, unknown>[]): boolean {
+  return current.length === next.length && current.every((document, index) => {
+    const other = next[index]!
+    if (documentId(document) !== documentId(other)) {
+      return false
+    }
+    for (const marker of ['updatedAt', '_rev']) {
+      if (document[marker] !== undefined && other[marker] !== undefined) {
+        return sameValue(document[marker], other[marker])
+      }
+    }
+    return sameValue(document, other)
+  })
+}
 
 export function useMongocampLive<N extends MongocampCollectionName, K extends MongocampExpandPath<N>>(name: N, options: Omit<LiveOptions, 'expand'> & { expand: readonly K[] }): LiveState<MongocampExpandedDocument<N, K>>
 export function useMongocampLive<N extends MongocampCollectionName>(name: N, options?: LiveOptions): LiveState<MongocampDocument<N>>
@@ -39,25 +81,46 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
   const rows = options.rowsPerPage ?? useRuntimeConfig().public.mongocamp?.paginationSize
   const mode = options.mode ?? (options.sort !== undefined || options.page !== undefined ? 'refetch' : 'patch')
 
-  const documents = ref<Record<string, unknown>[]>([]) as Ref<Record<string, unknown>[]>
+  // 2.x: a shallow ref: the documents are not wrapped in deep proxies; the list is replaced (never mutated), so a change always re-renders
+  const documents = shallowRef<Record<string, unknown>[]>([])
+  // the position of each document id in the list, kept in step with every change of the list
+  let positions = new Map<string, number>()
   const status = ref<LiveStatus>('idle')
   const error = ref<MongocampRequestError | Error | null>(null)
   let abort: AbortController | undefined
   let reconnect: ReturnType<typeof setTimeout> | undefined
-  let poll: ReturnType<typeof setInterval> | undefined
+  let poll: ReturnType<typeof setTimeout> | undefined
   let debounce: ReturnType<typeof setTimeout> | undefined
   let lastEventId: string | undefined
   let backoff = 1000
   let stopped = true
+  let pollDelay = options.pollInterval ?? 5000
+  let polling = false
 
-  const reload = async (): Promise<void> => {
+  const setDocuments = (list: Record<string, unknown>[]): void => {
+    documents.value = list
+    positions = new Map(list.map((document, index) => [documentId(document), index]))
+  }
+
+  /** Loads the list; true when it changed (the list is not assigned when the result is the same). */
+  const load = async (): Promise<boolean> => {
     try {
-      documents.value = await collection.find(options)
+      const loaded = await collection.find(options)
       error.value = null
+      if (sameDocuments(documents.value, loaded)) {
+        return false
+      }
+      setDocuments(loaded)
+      return true
     }
     catch (caught) {
       error.value = caught as MongocampRequestError
+      return false
     }
+  }
+
+  const reload = async (): Promise<void> => {
+    await load()
   }
 
   const refetch = (): void => {
@@ -66,6 +129,7 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
   }
 
   const apply = (event: string, data: Record<string, unknown>): void => {
+    pollDelay = options.pollInterval ?? 5000
     // 2.10.0: `refresh` — too many documents refer to a changed document (followRefs)
     if (event === 'reset' || event === 'refresh') {
       void reload()
@@ -76,19 +140,69 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
       return
     }
     const id = documentId(fromExtendedJson({ _id: data.id }))
-    const others = documents.value.filter(document => documentId(document) !== id)
+    const index = positions.get(id) ?? -1
     if (event === 'remove') {
-      documents.value = others
+      if (index >= 0) {
+        const next = documents.value.slice()
+        next.splice(index, 1)
+        documents.value = next
+        positions.delete(id)
+        for (let position = index; position < next.length; position++) {
+          positions.set(documentId(next[position]), position)
+        }
+      }
     }
     else if (event === 'upsert' && data.document !== undefined) {
       const document = markExpanded(fromExtendedJson<Record<string, unknown>>(data.document), options.expand)
-      const index = documents.value.findIndex(entry => documentId(entry) === id)
       if (index < 0 && typeof rows === 'number' && rows > 0 && documents.value.length >= rows) {
         // a new document on a full list: the server decides which documents the first rows are
         refetch()
         return
       }
-      documents.value = index < 0 ? [...documents.value, document] : documents.value.map((entry, position) => (position === index ? document : entry))
+      const next = documents.value.slice()
+      if (index < 0) {
+        positions.set(id, next.push(document) - 1)
+      }
+      else {
+        next[index] = document
+      }
+      documents.value = next
+    }
+  }
+
+  const hidden = (): boolean => typeof document !== 'undefined' && document.hidden
+
+  const schedulePoll = (): void => {
+    clearTimeout(poll)
+    if (!polling || hidden()) {
+      return
+    }
+    poll = setTimeout(async () => {
+      // an unchanged or failed load waits twice as long (up to a cap), a change starts again at the interval
+      const changed = await load()
+      pollDelay = changed ? (options.pollInterval ?? 5000) : Math.min(pollDelay * 2, Math.max(MaxPollBackoff, options.pollInterval ?? 5000))
+      schedulePoll()
+    }, pollDelay)
+  }
+
+  const onVisibility = (): void => {
+    if (!polling) {
+      return
+    }
+    if (hidden()) {
+      clearTimeout(poll)
+      return
+    }
+    // back in the tab: one load at once, then the interval again
+    pollDelay = options.pollInterval ?? 5000
+    void load().then(schedulePoll)
+  }
+
+  const stopPolling = (): void => {
+    polling = false
+    clearTimeout(poll)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }
 
@@ -98,8 +212,13 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
       pollingExplained = true
       console.info('[mongocamp] live updates need a replica set (change streams); the list is loaded every few seconds instead')
     }
-    clearInterval(poll)
-    poll = setInterval(() => void reload(), options.pollInterval ?? 5000)
+    stopPolling()
+    polling = true
+    pollDelay = options.pollInterval ?? 5000
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility)
+    }
+    schedulePoll()
   }
 
   const connect = async (): Promise<void> => {
@@ -205,7 +324,7 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
     abort?.abort()
     clearTimeout(reconnect)
     clearTimeout(debounce)
-    clearInterval(poll)
+    stopPolling()
     status.value = 'stopped'
   }
 
