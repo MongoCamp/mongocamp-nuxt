@@ -396,6 +396,43 @@ describe('token cache', () => {
         expect(await reading.validateToken(token)).toBeUndefined()
       }
     })
+
+    describe('the tokens of one user', () => {
+      async function tokensOfUser(count: number) {
+        const issuer = newCache()
+        return Promise.all(Array.from({ length: count }, () => newToken(issuer)))
+      }
+
+      it('50 parallel first loads of different tokens read the user once; a later wave reads again', async () => {
+        const { state, reading } = gated()
+        const tokens = await tokensOfUser(50)
+        const first = Promise.all(tokens.map(token => reading.validateToken(token)))
+        await vi.waitFor(() => expect(state.reads).toBe(1))
+        state.release()
+        expect((await first).every(entry => entry?.userId === 'admin')).toBe(true)
+        expect(state.reads).toBe(1)
+        // no TTL: after the first wave settled, the next first loads read the user again
+        const second = await tokensOfUser(1)
+        state.blocking = false
+        expect((await Promise.all(second.map(token => reading.validateToken(token)))).every(entry => entry !== undefined)).toBe(true)
+        expect(state.reads).toBe(2)
+      })
+
+      it('an invalidation during the shared read prevents caching, and a later load does not join it', async () => {
+        const { state, reading } = gated()
+        const tokens = await tokensOfUser(3)
+        const loading = Promise.all(tokens.map(token => reading.validateToken(token)))
+        await vi.waitFor(() => expect(state.reads).toBe(1))
+        await reading.invalidateUserTokens(user.userId)
+        state.release()
+        await loading
+        const inner = reading as unknown as { memory: Map<string, unknown>, users: Map<string, unknown> }
+        expect(inner.memory.size).toBe(0)
+        expect(inner.users.size).toBe(0)
+        // the tokens are gone from the database too
+        expect(await reading.validateToken(tokens[0]!)).toBeUndefined()
+      })
+    })
   })
 })
 

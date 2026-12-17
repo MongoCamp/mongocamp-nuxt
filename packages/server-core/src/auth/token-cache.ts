@@ -96,6 +96,8 @@ export class TokenCache {
   // first loads of a token in progress (token -> user), and a counter of the invalidations of users and sessions that a load compares
   private readonly loading = new Map<string, Promise<UserInformation | undefined>>()
   private invalidations = 0
+  // reads of a user for first loads in progress, shared by the concurrent first loads of its tokens; never kept after the read (no TTL)
+  private readonly firstReads = new Map<string, Promise<UserInformation | undefined>>()
 
   constructor(
     private readonly database: MongocampDatabase,
@@ -240,11 +242,26 @@ export class TokenCache {
       await this.collection.deleteOne({ [TokenCacheKeys.token]: entry[TokenCacheKeys.token] })
       return undefined
     }
-    const user = await this.findUser(String(entry[TokenCacheKeys.userId]))
+    const user = await this.firstUser(String(entry[TokenCacheKeys.userId]))
     if (user && current()) {
       this.memoryPut(token, user, typeof entry[TokenCacheKeys.sessionId] === 'string' ? entry[TokenCacheKeys.sessionId] as string : undefined)
     }
     return user
+  }
+
+  /** Concurrent first loads of tokens of one user share one `findUser`; the read is dropped when it settles, so a later load reads again. */
+  private firstUser(userId: string): Promise<UserInformation | undefined> {
+    const pending = this.firstReads.get(userId)
+    if (pending !== undefined) {
+      return pending
+    }
+    const read: Promise<UserInformation | undefined> = this.findUser(userId).finally(() => {
+      if (this.firstReads.get(userId) === read) {
+        this.firstReads.delete(userId)
+      }
+    })
+    this.firstReads.set(userId, read)
+    return read
   }
 
   /**
@@ -360,6 +377,7 @@ export class TokenCache {
   async invalidateUserTokens(userId: string, keep?: string): Promise<void> {
     this.users.delete(userId)
     this.inflight.delete(userId)
+    this.firstReads.delete(userId)
     this.invalidations++
     for (const token of this.tokensOfUser(userId)) {
       if (token !== keep) {
@@ -378,6 +396,7 @@ export class TokenCache {
   refreshUserTokens(user: UserInformation): void {
     this.users.delete(user.userId)
     this.inflight.delete(user.userId)
+    this.firstReads.delete(user.userId)
     this.invalidations++
     for (const token of this.tokensOfUser(user.userId)) {
       this.memoryPut(token, user)
