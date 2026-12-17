@@ -68,4 +68,22 @@ describe('MongoRateLimitStore', () => {
     await store.reset('old')
     expect(await legacy.countDocuments({ key: 'old' })).toBe(0)
   })
+
+  it('does not rotate a document of a later window back, nor reset its count, when an instance has an earlier clock', async () => {
+    const ahead = new MongoRateLimitStore(database, () => now + windowMs)
+    const behind = new MongoRateLimitStore(database, () => now)
+    const documents = database.db().collection(database.internalCollectionName('rate_limits'))
+    const aheadIndex = Math.floor((now + windowMs) / windowMs)
+    for (let n = 0; n < 3; n++) {
+      await ahead.hit('skew', windowMs)
+    }
+    expect(await documents.findOne({ _id: 'skew#s' as never })).toMatchObject({ index: aheadIndex, current: 3 })
+    // the instance with the earlier clock counts into the later window
+    expect((await behind.hit('skew', windowMs)).count).toBeGreaterThanOrEqual(4)
+    expect(await documents.findOne({ _id: 'skew#s' as never })).toMatchObject({ index: aheadIndex, current: 4, previous: 0 })
+    expect((await behind.peek('skew', windowMs)).count).toBeGreaterThanOrEqual(4)
+    // and the instance that is ahead goes on from there
+    expect((await ahead.hit('skew', windowMs)).count).toBeCloseTo(5, 9)
+    expect(await documents.findOne({ _id: 'skew#s' as never })).toMatchObject({ index: aheadIndex, current: 5 })
+  })
 })

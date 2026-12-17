@@ -1,4 +1,4 @@
-import { createServer } from 'node:http'
+import { createServer, request as httpRequest } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { Collection, MongoClient } from 'mongodb'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,13 @@ import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
 
 // 3.0.0 (plan 12 phase 30): webhooks — signed deliveries through the queue, retries, switched off after failures, the SSRF guard
+
+// the deliveries to the local receiver go through http.request: passed on, but observable (the timeout of a delivery)
+vi.mock('node:http', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:http')>()
+  const request = vi.fn(actual.request)
+  return { ...actual, request, default: { ...actual, request } }
+})
 
 const mongoUrl = process.env.MONGO_URL ?? 'mongodb://localhost:27017'
 
@@ -207,6 +214,46 @@ describe.runIf(await reachable())('webhooks', () => {
     expect(await (await server.admin.fetch(`/system/webhooks/${created.id}`, { method: 'PATCH', body: JSON.stringify({ timeoutMs: 3000 }) })).json()).toMatchObject({ timeoutMs: 3000 })
   })
 
+  it('accepts the timeoutMs bounds 100 and 60000 and refuses 99 and 60001, on POST and PATCH', async () => {
+    const post = async (timeoutMs: number) => server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['*'], timeoutMs }) })
+    expect((await post(99)).status).toBe(400)
+    expect((await post(60_001)).status).toBe(400)
+    const low = await post(100)
+    expect(low.status).toBeLessThan(300)
+    const high = await post(60_000)
+    expect(high.status).toBeLessThan(300)
+    const { id } = await high.json() as { id: string }
+    const patch = async (timeoutMs: number) => server.admin.fetch(`/system/webhooks/${id}`, { method: 'PATCH', body: JSON.stringify({ timeoutMs }) })
+    expect((await patch(99)).status).toBe(400)
+    expect((await patch(60_001)).status).toBe(400)
+    expect(await (await patch(100)).json()).toMatchObject({ timeoutMs: 100 })
+    expect(await (await patch(60_000)).json()).toMatchObject({ timeoutMs: 60_000 })
+  })
+
+  it('clamps the timeoutMs of a webhook that is stored directly when it delivers', async () => {
+    const { webhooks: registry } = server.core.context
+    const now = new Date()
+    const spy = vi.mocked(httpRequest)
+    try {
+      for (const [stored, expected] of [[10, 100], [999_999, 60_000]] as const) {
+        const _id = `clamp-${stored}`
+        // written by "another instance", so the API checks did not run
+        await registry.collection.insertOne({ _id, url: hook.url, events: ['document:create'], collections: ['hook_notes'], secret: 's', active: true, createdAt: now, updatedAt: now, failures: 0, timeoutMs: stored })
+        await registry.reload()
+        spy.mockClear()
+        hook.received.length = 0
+        await server.admin.fetch('/mongodb/collections/hook_notes/documents', { method: 'PUT', body: JSON.stringify({ text: `clamp ${stored}` }) })
+        await until(() => hook.received.length === 1)
+        expect(spy.mock.calls.map(call => (call[1] as { timeout?: number }).timeout)).toEqual([expected])
+        await registry.collection.deleteOne({ _id })
+        await registry.reload()
+      }
+    }
+    finally {
+      spy.mockClear()
+    }
+  })
+
   it('refuses URLs that are no http(s) and declares webhooks in code', async () => {
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'file:///etc/passwd', events: ['*'] }) })).status).toBe(400)
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: 'http://user:pw@example.org', events: ['*'] }) })).status).toBe(400)
@@ -220,6 +267,25 @@ describe.runIf(await reachable())('webhooks', () => {
     expect(verifyWebhookSignature('code-secret', String(hook.received[0]!.headers['x-mongocamp-signature']), hook.received[0]!.body)).toBe(true)
     const listed = await (await server.admin.fetch('/system/webhooks')).json() as Array<{ id: string, declared: boolean }>
     expect(listed.find(entry => entry.id === 'code')).toMatchObject({ declared: true })
+  }, 30_000)
+
+  // last of the describe: a declared webhook stays registered
+  it('clamps the timeoutMs of a declared webhook when it delivers', async () => {
+    const spy = vi.mocked(httpRequest)
+    try {
+      for (const [declared, expected] of [[10, 100], [999_999, 60_000]] as const) {
+        await server.core.use(webhooks([{ id: `declared-${declared}`, url: hook.url, events: ['document:create'], collections: ['hook_notes'], secret: 's', active: true, timeoutMs: declared }]))
+        spy.mockClear()
+        hook.received.length = 0
+        await server.admin.fetch('/mongodb/collections/hook_notes/documents', { method: 'PUT', body: JSON.stringify({ text: `declared ${declared}` }) })
+        await until(() => hook.received.length >= 1)
+        expect(spy.mock.calls.map(call => (call[1] as { timeout?: number }).timeout)).toContain(expected)
+        expect(spy.mock.calls.map(call => (call[1] as { timeout?: number }).timeout)).not.toContain(declared)
+      }
+    }
+    finally {
+      spy.mockClear()
+    }
   }, 30_000)
 })
 
