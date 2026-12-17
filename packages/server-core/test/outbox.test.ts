@@ -110,6 +110,39 @@ describe('outbox dispatch', () => {
     expect(entries).toHaveLength(0)
   })
 
+  it('a post-commit dispatch with a throwing listener leaves the unpublished claimed entries and deletes only the published ones', async () => {
+    const entries = storedEntries(4)
+    entries[0]!.claimedBy = 'other'
+    entries[0]!.claimedAt = new Date(999_999)
+    const ids = entries.map(entry => entry._id)
+    const { outbox } = claimingOutbox(entries, [])
+    let count = 0
+    ;(outbox as unknown as { context: { events: { publish: () => void } } }).context.events.publish = () => {
+      if (++count === 2) {
+        throw new Error('listener')
+      }
+    }
+    await expect(outbox.dispatch(ids, [])).rejects.toThrow('listener')
+    // e1 was published and deleted; e2 (threw) and e3 stay claimed by this claim, e0 still belongs to the other instance
+    expect(entries.map(entry => entry._id)).toEqual([ids[0], ids[2], ids[3]])
+    expect(entries[0]!.claimedBy).toBe('other')
+    expect(entries[1]!.claimedBy).toBeDefined()
+    expect(entries[1]!.claimedBy).not.toBe('other')
+    expect(entries[2]!.claimedBy).toBe(entries[1]!.claimedBy)
+  })
+
+  it('a throwing in-memory publish after a full claim deletes nothing: the entries stay claimed and are published again later (at least once)', async () => {
+    const entries = storedEntries(3)
+    const { outbox } = claimingOutbox(entries, [])
+    let ran = 0
+    await expect(outbox.dispatch(entries.map(entry => entry._id), [() => void ran++, () => {
+      throw new Error('listener')
+    }, () => void ran++])).rejects.toThrow('listener')
+    expect(ran).toBe(1)
+    expect(entries).toHaveLength(3)
+    expect(entries.every(entry => entry.claimedBy !== undefined)).toBe(true)
+  })
+
   it('keeps the entries that were not published when a listener throws', async () => {
     const entries = storedEntries(3)
     const published: string[] = []
