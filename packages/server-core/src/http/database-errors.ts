@@ -7,6 +7,7 @@ import {
   MongoServerSelectionError,
   MongoTopologyClosedError,
 } from 'mongodb'
+import { ErrorCodes } from './error-codes'
 import type { ErrorDescription, ValidationIssue } from './errors'
 
 /**
@@ -120,6 +121,9 @@ export function statusOfDatabaseError(error: MongoError): number {
   if (code !== undefined && notFoundCodes.has(code)) {
     return 404
   }
+  if (code === MaxTimeExpiredCode) {
+    return 503
+  }
   if ((code !== undefined && badRequestCodes.has(code)) || (codeName !== undefined && locationCodeName.test(codeName))) {
     return 400
   }
@@ -133,11 +137,18 @@ function isConnectionError(error: MongoError): boolean {
     || error instanceof MongoParseError
 }
 
+/** `MaxTimeMSExpired`: a read ran longer than `QUERY_MAX_TIME` (security review C7). */
+const MaxTimeExpiredCode = 50
+export const QueryTimeLimitMessage = 'the request took longer than QUERY_MAX_TIME and was stopped: ask for less, add an index, or raise the limit'
+
 export function describeDatabaseError(error: MongoError): ErrorDescription {
   if (isConnectionError(error)) {
     return { code: -1, msg: ConnectionErrorMessage, additionalInfo: '' }
   }
   const code = numericCode(error)
+  if (code === MaxTimeExpiredCode) {
+    return { code: ErrorCodes.queryTimeLimit, msg: QueryTimeLimitMessage, additionalInfo: '' }
+  }
   const description: ErrorDescription = {
     code: code !== undefined && code > 0 ? code : -1,
     msg: removeInternalDetails(error.message || 'Error on database request'),

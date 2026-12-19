@@ -3,6 +3,7 @@ import type { Collection, Document, Filter } from 'mongodb'
 import { MongoServerError } from 'mongodb'
 import { ConfigKeys } from '../config/definitions'
 import type { ConfigStore } from '../config/store'
+import { ConfigurationError } from '../config/store'
 import type { MongocampDatabase } from '../database'
 import { ErrorCodes } from '../http/error-codes'
 import { MongocampError } from '../http/errors'
@@ -65,6 +66,8 @@ function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof MongoServerError && [11000, 11001].includes(Number(error.code?.valueOf()))
 }
 
+/** The shortest `AUTH_ADMIN_PASSWORD`: the length of the generated one. */
+const MinAdminPasswordLength = 10
 const alphanumeric = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
 
 export function randomAlphanumeric(length: number): string {
@@ -101,7 +104,13 @@ export class MongoAuthHolder implements AuthHolder {
   /** Creates the indexes and, for an empty user collection, the user `admin` with a random password that is printed once. */
   async createIndicesAndInitData(log: (message: string) => void = console.info, warn: (message: string) => void = console.warn): Promise<void> {
     if (await this.users.countDocuments({}, { limit: 1 }) === 0) {
-      const password = randomAlphanumeric(10)
+      // AUTH_ADMIN_PASSWORD (security review C9) is the password of the first administrator and is never printed; without it one is made
+      const given = this.config.optional(ConfigKeys.AuthAdminPassword)
+      const provided = given !== undefined && given !== ''
+      if (provided && given.length < MinAdminPasswordLength) {
+        throw new ConfigurationError(ConfigKeys.AuthAdminPassword, `must have at least ${MinAdminPasswordLength} characters`)
+      }
+      const password = provided ? given : randomAlphanumeric(10)
       await this.users.insertOne({ userId: 'admin', password: await hashPassword(password), apiKey: null, roles: ['adminRole'] })
       if (!(await findRole(this, 'adminRole'))) {
         await this.rolesCollection.insertOne({
@@ -113,7 +122,9 @@ export class MongoAuthHolder implements AuthHolder {
           ],
         })
       }
-      log(['****************************************', '* user: admin', `* Password: ${password}`, '****************************************'].join('\n'))
+      log(provided
+        ? 'user admin created with the password of AUTH_ADMIN_PASSWORD'
+        : ['****************************************', '* user: admin', `* Password: ${password}`, '****************************************'].join('\n'))
     }
     await this.users.createIndex({ userId: 1 }, { unique: true })
     await this.rolesCollection.createIndex({ name: 1 }, { unique: true })

@@ -80,6 +80,19 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return { valid: equalBytes(actual, expected), upgrade: equalBytes(actual, expected) && numbers[0]! < Cost }
 }
 
+/**
+ * True for a stored hash that is cheaper to check than a hash of the current cost: the SHA-256 of the Scala server, a scrypt hash with a
+ * lower cost, a value that cannot be read. A failed login for such a user must not be faster than one for an unknown user (security review C4).
+ */
+export function isCheapHash(stored: string): boolean {
+  const hash = parsePasswordHash(stored)
+  if (hash.algorithm === 'sha256') {
+    return true
+  }
+  const cost = Number(hash.value.split('$')[1])
+  return !Number.isSafeInteger(cost) || cost < Cost
+}
+
 let dummyHash: Promise<string> | undefined
 
 /** The work of a verification without a user, so that the answer time does not tell whether a user exists. */

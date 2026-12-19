@@ -34,7 +34,7 @@ import type { ScopeOptions } from './scope'
 import { combineScopes, readScope, readScopeParts } from './scope'
 import { secretFieldsOf, withoutSecrets } from './secrets'
 import { hiddenPaths, overlaps, refuseHiddenReferences, withoutHidden } from './field-access'
-import { withSession } from './session'
+import { withMaxTime, withSession } from './session'
 import type { EventName, MongocampEvents } from '../events/bus'
 
 /**
@@ -172,7 +172,9 @@ export class DocumentService {
   /** The collection of a name as the routes take it (`orders`, `otherdb:orders`); in the session of a bound service. */
   collection(name: string): Collection {
     const collection = collectionOf(this.context.database, name)
-    return this.binding === undefined ? collection : withSession(collection, this.binding.session)
+    const bound = this.binding === undefined ? collection : withSession(collection, this.binding.session)
+    // QUERY_MAX_TIME (security review C7): the reads of the service stop after that time
+    return withMaxTime(bound, this.context.config.number(ConfigKeys.QueryMaxTime))
   }
 
   /** Publishes an event, or hands it to the transaction of a bound service (published after the commit). */

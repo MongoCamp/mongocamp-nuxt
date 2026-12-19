@@ -77,6 +77,9 @@ export const ConfigKeys = {
   AuthExpiringDuration: 'AUTH_EXPIRING_DURATION',
   AuthRefreshGraceDuration: 'AUTH_REFRESH_GRACE_DURATION',
   AuthRevalidateDuration: 'AUTH_REVALIDATE_DURATION',
+  AuthAdminPassword: 'AUTH_ADMIN_PASSWORD',
+  AuthCookieSecure: 'AUTH_COOKIE_SECURE',
+  QueryMaxTime: 'QUERY_MAX_TIME',
   AuthTokensMaxPerUser: 'AUTH_TOKENS_MAX_PER_USER',
   EventsOldValuesMax: 'EVENTS_OLD_VALUES_MAX',
   EventsOldValuesMaxBytes: 'EVENTS_OLD_VALUES_MAX_BYTES',
@@ -212,6 +215,11 @@ export const configDefinitions: ConfigDefinition[] = [
   define(K.AuthExpiringDuration, 'Duration', 6 * 3_600_000),
   define(K.AuthRefreshGraceDuration, 'Duration', 60_000),
   define(K.AuthRevalidateDuration, 'Duration', 15_000),
+  // the password of the first administrator, read at the start only (never stored, never answered)
+  define(K.AuthAdminPassword, 'Option[String]', undefined, { persistent: false }),
+  define(K.AuthCookieSecure, 'Boolean', false),
+  // maxTimeMS of the reads of the document service; 0 is no limit
+  define(K.QueryMaxTime, 'Duration', 60_000),
   define(K.AuthTokensMaxPerUser, 'Long', 100),
   define(K.EventsOldValuesMax, 'Long', 10_000),
   define(K.EventsOldValuesMaxBytes, 'Long', 67_108_864),

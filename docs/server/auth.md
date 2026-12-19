@@ -35,7 +35,7 @@ Passwords are stored as salted **scrypt** hashes. Hashes of older servers are re
 
 ## The first administrator
 
-With the `mongo` handler and no users, the server creates the user `admin` (role `adminRole`) with a random password at startup and prints the password to the log.
+With the `mongo` handler and no users, the server creates the user `admin` (role `adminRole`) with a random password at startup and prints the password to the log. Set `AUTH_ADMIN_PASSWORD` (at least 10 characters) to choose the first password yourself: nothing is printed then, and the variable is not read again once the user exists (treat the log line of a random password like a secret otherwise).
 
 ## Sessions with refresh rotation (3.0, opt-in)
 

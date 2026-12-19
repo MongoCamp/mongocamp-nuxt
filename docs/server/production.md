@@ -5,7 +5,7 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 ## Secrets and authentication
 
 - [ ] `AUTH_SECRET`: your own secret for the tokens, shared by every instance. Without it the server generates one and stores it in the database.
-- [ ] Change the password of `admin`, which the first start printed to the log, or remove that user.
+- [ ] Change the password of `admin`, which the first start printed to the log, or remove that user. Better: set `AUTH_ADMIN_PASSWORD` before the first start so no password is printed.
 - [ ] Api keys only on the server: the module option `apiKey` is private and never sent to the browser. `useMongocampEventApi(event)` calls without a token run with the rights of the **key's** user; a token that you pass is used instead (up to 3.5 the key won, even when a token was given). Pass the token of the request wherever a call should run with the rights of the caller.
 - [ ] Rate limiting of `/auth/login` and of Basic auth belongs in front of the server (reverse proxy, platform). The server compares passwords and api keys in constant time but does not count attempts.
 
@@ -15,6 +15,8 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 - [ ] Limits (2.5):
   - `BODY_MAX_BYTES` (64 MiB by default);
   - `PAGING_MAX_ROWS`, `EXPORT_MAX_DOCUMENTS` and `GRIDFS_UPLOAD_MAX_BYTES` (off by default; set them to what your app needs);
+  - `QUERY_MAX_TIME` (on by default, 60 s): a read that takes longer is stopped with `503`. Raise it for long exports and aggregations, and add indexes for the queries your app runs;
+  - `AUTH_COOKIE_SECURE=true` when a proxy ends TLS and does not send `x-forwarded-proto`, so the refresh cookie is always `Secure`;
   - `IMPORT_MAX_BYTES` (1 GiB by default).
 - [ ] Declared collections keep `validation: 'error'` (the default since 3.0); `'warn'` stores invalid documents and only logs them.
 

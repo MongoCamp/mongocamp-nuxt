@@ -4,6 +4,7 @@ import { readCurrentPassword, readLogin, readOwnPasswordUpdate, readProfileUpdat
 import type { SessionLoginResult } from '../auth/service'
 import { readCredentials } from '../auth/service'
 import { refreshCookie, refreshTokenOf, sessionInfo, wantsRefreshTokenInBody } from '../auth/sessions'
+import { ConfigKeys } from '../config/definitions'
 import { MongocampError } from '../http/errors'
 import { asObject, optionalString, requiredString, stringList } from '../http/validate'
 import { jsonResponse } from '../bson/json'
@@ -17,6 +18,7 @@ import { pathParam, queryParams, readJson, readOptionalJson } from '../http/inpu
 export function registerAuthRoutes(app: H3, context: MongocampContext): void {
   const { auth, events } = context
   const bearerOf = (event: H3Event) => readCredentials(event.req).bearer
+  const cookieSecure = () => context.config.boolean(ConfigKeys.AuthCookieSecure)
 
   if (auth.bearerEnabled) {
     app.post('/auth/login', async (event) => {
@@ -45,7 +47,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
       }
       events.publish('user:logout', { user: user.user })
       return auth.sessions.enabled
-        ? jsonResponse({ value: true }, { headers: { 'set-cookie': refreshCookie(event.req, '', 0) } })
+        ? jsonResponse({ value: true }, { headers: { 'set-cookie': refreshCookie(event.req, '', 0, cookieSecure()) } })
         : jsonResponse({ value: true })
     }
     app.post('/auth/logout', logout)
@@ -88,7 +90,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
       app.delete('/auth/sessions', async (event) => {
         const user = await auth.authenticate(event.req)
         await auth.revokeSessions(user.userId)
-        return jsonResponse({ value: true }, { headers: { 'set-cookie': refreshCookie(event.req, '', 0) } })
+        return jsonResponse({ value: true }, { headers: { 'set-cookie': refreshCookie(event.req, '', 0, cookieSecure()) } })
       })
     }
   }
@@ -103,7 +105,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
       return jsonResponse(rest)
     }
     const maxAge = result.refreshExpirationDate !== undefined ? (new Date(result.refreshExpirationDate).getTime() - Date.now()) / 1000 : 0
-    return jsonResponse(inBody ? result : rest, { headers: { 'set-cookie': refreshCookie(event.req, refreshToken, maxAge) } })
+    return jsonResponse(inBody ? result : rest, { headers: { 'set-cookie': refreshCookie(event.req, refreshToken, maxAge, cookieSecure()) } })
   }
 
   // 3.0.0 (plan 12 phase 24): registration, verification and password reset; the routes exist only when they are switched on

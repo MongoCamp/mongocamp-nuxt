@@ -74,6 +74,8 @@ A full connection string (`connectionUri`, or `NUXT_MONGOCAMP_SERVER_CONNECTION_
 | `AUTH_EXPIRING_DURATION` | `6h` | yes | Lifetime of a token |
 | `AUTH_REFRESH_GRACE_DURATION` | `60s` | yes | How long a token stays valid after `/auth/token/refresh` replaced it |
 | `AUTH_REVALIDATE_DURATION` | `15s` | yes | With `AUTH_CACHE_DB`: how long an instance trusts its memory copy of a token before it asks the database again, so how long a revoked token can live on another instance. `0s` asks on every call. While the database cannot be read a copy is kept for one minute, then the token is refused with 503 |
+| `AUTH_ADMIN_PASSWORD` | — | restart | The password of the first administrator `admin`, used when the server creates it at the first start of an empty user collection (at least 10 characters). Then nothing is printed to the log. Without it a random password is printed once. Never stored, masked in the settings, ignored for an administrator that exists |
+| `AUTH_COOKIE_SECURE` | `false` | yes | Always send the refresh cookie with `Secure`. Without it `Secure` is set on https and behind a proxy that sends `x-forwarded-proto: https`; set it when your TLS proxy does not |
 | `AUTH_TOKENS_MAX_PER_USER` | `100` | yes | Tokens a user holds at most; a new token over it ends the oldest ones (logins and `/auth/token/refresh` make tokens). `0`: no limit |
 | `AUTH_CACHE_DB` | `true` | yes | Keeps tokens (as SHA-256) in `mc_token_cache` so they survive restarts and are shared between instances |
 | `AUTH_APIKEYLENGTH` | `32` | yes | Length of generated API keys |
@@ -92,7 +94,7 @@ A full connection string (`connectionUri`, or `NUXT_MONGOCAMP_SERVER_CONNECTION_
 | `CORS_HEADERS_ALLOWED` | `["Authorization", "Content-Type", "X-Requested-With", "X-AUTH-APIKEY"]` | `Access-Control-Allow-Headers` |
 | `CORS_HEADERS_EXPOSED` | `["Content-Type", "x-pagination-rows-per-page", "x-pagination-current-page", "x-pagination-count-rows", "x-pagination-count-pages", "x-pagination-next", "x-request-id", "x-export-max-documents"]` | `Access-Control-Expose-Headers`. Since 2.7.1 an older default that a database stored at its first start (without `x-pagination-next` or `x-export-max-documents`) becomes this list at the start; a patched list stays |
 | `DOCS_OPENAPI` | `true` | Serve the spec at `/docs/docs.yaml` (restart) |
-| `DOCS_SWAGGER` | `false` | Serve the Scalar API reference at `/docs` (restart). Since 2.7.2 a `true` that the Scala server stored as default becomes `false` at the start; a patched `true` stays |
+| `DOCS_SWAGGER` | `false` | Serve the Scalar API reference at `/docs` (restart). The page loads the pinned Scalar bundle from jsdelivr with a subresource-integrity hash and a Content-Security-Policy (3.6). Since 2.7.2 a `true` that the Scala server stored as default becomes `false` at the start; a patched `true` stays |
 | `SERVER_HEADER_ENABLED` | `true` | Send the `server` header with name and version (2.5) |
 | `ERRORS_EXPOSE_INTERNAL` | `false` | Answer the message of an unexpected error (500) instead of a generic one; for development (2.5). The log always has it |
 | `USERS_READ_HIDE_API_KEY` | `true` (3.0; `false` in 2.x) | The document routes (list, find, search, get, export, aggregate, distinct, expand) leave out `apiKey` of `mc_users`, like `password` (2.6). Since the api keys are stored hashed (see [auth](/server/auth#api-keys)) a key made since then has none to answer; this only matters for a plaintext key that is still stored. `false` keeps the 2.x answers for such a key |
@@ -116,6 +118,7 @@ Since 2.5. `0` means no limit. `BODY_MAX_BYTES` and `WATCH_QUEUE_MAX` are on by 
 | --- | --- | --- |
 | `BODY_MAX_BYTES` | `67108864` (64 MiB) | Largest JSON body of a request; `413` beyond (the import has `IMPORT_MAX_BYTES`) |
 | `PAGING_MAX_ROWS` | `0` | Largest `rowsPerPage` of document reads and (2.6) the file lists of buckets; a larger value reads this many, the pagination headers show it |
+| `QUERY_MAX_TIME` | `60s` | `maxTimeMS` of the reads of the document service (lists, search, count, get, aggregation, export, the MCP tools). A read that takes longer is stopped and answers `503` (code `5033`). `0s`: no limit. Raise it for a long export or aggregation; the limits above (`PAGING_MAX_ROWS`, `EXPORT_MAX_DOCUMENTS`) stay off until you set them |
 | `EVENTS_OLD_VALUES_MAX` | `10000` | Documents read as `oldValues` of one `document:update` or `document:delete` (only when a listener waits for them: audit, webhooks, file references, embeddings, your own). A write of more documents sets `oldValuesTruncated` on the event and logs a warning |
 | `EVENTS_OLD_VALUES_MAX_BYTES` | `67108864` | The same in bytes (64 MiB); at least one document is always read |
 | `EXPORT_MAX_DOCUMENTS` | `0` | Most documents of one export, with or without `limit`; a capped export says so (2.6, [end marker](/server/import-export#end-marker), header `x-export-max-documents`) |

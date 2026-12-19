@@ -60,3 +60,34 @@ export function withSession<T extends Document>(collection: Collection<T>, sessi
     },
   })
 }
+
+/** The reads that `withMaxTime` limits, with the position of their options. */
+const ReadPosition: Readonly<Record<string, number>> = { find: 1, findOne: 1, countDocuments: 1, aggregate: 1, distinct: 2 }
+
+/**
+ * The collection with `maxTimeMS` on every read (security review C7): a request cannot keep the database busy for longer than `maxTimeMS`.
+ * Options that the caller gives win; 0 or less is no limit. Writes and the other methods are passed through (and so is a session).
+ */
+export function withMaxTime<T extends Document>(collection: Collection<T>, maxTimeMS: number): Collection<T> {
+  if (!(maxTimeMS > 0)) {
+    return collection
+  }
+  return new Proxy(collection, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver) as unknown
+      const position = typeof property === 'string' ? ReadPosition[property] : undefined
+      if (position === undefined || typeof value !== 'function') {
+        return value
+      }
+      return (...args: unknown[]) => {
+        const given = args[position]
+        const limited = [...args]
+        while (limited.length < position) {
+          limited.push(undefined)
+        }
+        limited[position] = { maxTimeMS, ...(given !== null && typeof given === 'object' ? given : {}) }
+        return (value as (...parameters: unknown[]) => unknown).apply(target, limited)
+      }
+    },
+  })
+}

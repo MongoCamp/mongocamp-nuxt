@@ -47,7 +47,7 @@ export type StoredConfiguration = Omit<MongoCampConfiguration, 'source' | 'defau
 export const EnvComment = 'updated by env'
 
 /** Values that the API does not give away (the password of the database, the secret of the tokens). */
-export const SecretKeys = new Set<string>(['CONNECTION_PASSWORD', 'AUTH_SECRET'])
+export const SecretKeys = new Set<string>(['CONNECTION_PASSWORD', 'AUTH_SECRET', 'AUTH_ADMIN_PASSWORD'])
 export const SecretMask = '********'
 
 export { LegacyAggregationStagesDenied, LegacyCorsHeadersExposed } from './definitions'

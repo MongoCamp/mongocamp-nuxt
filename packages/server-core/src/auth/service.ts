@@ -13,7 +13,7 @@ import { AuthErrors, createAuthHolder, findUser, MongoAuthHolder } from './holde
 import { encodeToken } from './jwt'
 import type { UserInformation, UserProfile } from './model'
 import { AuthorizedUser, toUserProfile } from './model'
-import { hashPassword, verifyNothing, verifyPassword } from './password'
+import { hashPassword, isCheapHash, verifyNothing, verifyPassword } from './password'
 import type { AuthFlows } from './flows/flows'
 import { requireVerifiedEmail } from './flows/flows'
 import { SessionStore } from './sessions'
@@ -348,6 +348,10 @@ export class AuthService {
       return user
     }
     const { valid, upgrade } = await verifyPassword(password, user.password)
+    // security review C4: a cheap hash (SHA-256, a lower cost) pays one dummy scrypt as well, so no answer is faster than the one for an unknown user
+    if (isCheapHash(user.password)) {
+      await verifyNothing(password)
+    }
     if (!valid) {
       throw AuthErrors.userOrPassword()
     }

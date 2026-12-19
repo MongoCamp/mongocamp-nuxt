@@ -171,13 +171,14 @@ export function sessionInfo(session: SessionDocument, currentId: string | undefi
 }
 
 /** The refresh token cookie: httpOnly, SameSite=Strict, for the auth routes only; `Secure` on https. */
-export function refreshCookie(request: Request, value: string, maxAgeSeconds: number): string {
+export function refreshCookie(request: Request, value: string, maxAgeSeconds: number, alwaysSecure = false): string {
   const url = new URL(request.url)
   // the path the API is served at (the embedded server of the Nuxt module and proxies set x-forwarded-prefix); plain path characters only
   const forwarded = request.headers.get('x-forwarded-prefix')?.trim() ?? ''
   const prefix = /^\/[\w\-/]*$/.test(forwarded) ? forwarded.replace(/\/+$/, '') : ''
   const path = prefix + url.pathname.replace(/\/auth\/[^/]*(?:\/.*)?$/, '/auth')
-  const secure = url.protocol === 'https:' || request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https'
+  // `AUTH_COOKIE_SECURE`: always, for a proxy that ends TLS and does not send x-forwarded-proto (security review C9)
+  const secure = alwaysSecure || url.protocol === 'https:' || request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() === 'https'
   return `${RefreshCookie}=${value}; Path=${path}; Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`
 }
 

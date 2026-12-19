@@ -5,6 +5,29 @@ import { openApiYaml } from '../generated/docs'
 
 /** Pinned version of the API reference UI (loaded from the CDN, no dependency of the server). */
 export const ScalarVersion = '1.78.1'
+/**
+ * The hash (subresource integrity) of that file, so a changed or replaced file does not run on the origin of the API (security review C8).
+ * New version: `curl -sL https://cdn.jsdelivr.net/npm/@scalar/api-reference@<version> | openssl dgst -sha384 -binary | openssl base64 -A`
+ * (or run the test with `VERIFY_SCALAR_INTEGRITY=1`).
+ */
+export const ScalarIntegrity = 'sha384-yGJaNQhz7379gXq5EagHMyT5fnPjOzO+5ShQi/Jj666W2oonFXaRtwPbtDDqORMS'
+
+/**
+ * The policy of the page: the bundle from its CDN and the page itself, no frames, no base tag, no plug-ins, no forms. The page needs inline
+ * styles and a script that builds its templates, and calls the servers of the spec from the browser (`connect-src`).
+ */
+export const ReferencePolicy = [
+  'default-src \'self\'',
+  'script-src \'self\' \'unsafe-inline\' \'unsafe-eval\' https://cdn.jsdelivr.net',
+  'style-src \'self\' \'unsafe-inline\' https://cdn.jsdelivr.net',
+  'img-src \'self\' data: https:',
+  'font-src \'self\' data: https://cdn.jsdelivr.net https://fonts.scalar.com',
+  'connect-src \'self\' https:',
+  'frame-ancestors \'none\'',
+  'base-uri \'none\'',
+  'object-src \'none\'',
+  'form-action \'none\'',
+].join('; ')
 
 /**
  * The spec with the name and version of this server and a server entry for the path the API is served at: `x-forwarded-prefix` (set by
@@ -28,7 +51,7 @@ export function referencePage(specUrl: string, title: string): string {
   </head>
   <body>
     <script id="api-reference" data-url="${specUrl}"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@${ScalarVersion}"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@${ScalarVersion}" integrity="${ScalarIntegrity}" crossorigin="anonymous"></script>
   </body>
 </html>
 `
@@ -49,7 +72,7 @@ export function registerDocsRoutes(app: H3, context: MongocampContext): void {
     // `/docs` and `/docs/` reach the same route; the relative link to the spec depends on the trailing slash
     app.get('/docs', (event) => {
       const specUrl = new URL(event.req.url).pathname.endsWith('/') ? 'docs.yaml' : 'docs/docs.yaml'
-      return new Response(referencePage(specUrl, `${version.name} ${version.version}`), { headers: { 'content-type': 'text/html; charset=utf-8' } })
+      return new Response(referencePage(specUrl, `${version.name} ${version.version}`), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': ReferencePolicy } })
     })
   }
 }
