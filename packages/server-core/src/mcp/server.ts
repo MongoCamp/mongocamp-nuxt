@@ -16,7 +16,7 @@ import type { PipelineStage } from '../documents/pipeline-guard'
 import { secretFieldsOf, withoutSecrets } from '../documents/secrets'
 import type { MongocampFeature } from '../features'
 import { MongocampError } from '../http/errors'
-import { filterOptions } from '../http/input'
+import { filterOptions, readLimitedText } from '../http/input'
 import { filterParameter } from '../lucene'
 
 /**
@@ -174,13 +174,26 @@ export function createMcpServer(context: MongocampContext, user: AuthorizedUser,
 }
 
 /** Answers an MCP request as the authenticated user (stateless: a server and a transport per request). */
+/**
+ * The SDK transport reads the body on its own, past `readText`: the request is read here with `BODY_MAX_BYTES` (413 beyond, as on the
+ * other routes) and handed on with the text as its body. Only after the authentication, so an anonymous caller makes no one read a body.
+ */
+async function withBoundedBody(request: Request, max: number): Promise<Request> {
+  if (max <= 0 || request.body === null) {
+    return request
+  }
+  const text = await readLimitedText(request, max)
+  return new Request(request.url, { method: request.method, headers: request.headers, body: text, signal: request.signal })
+}
+
 export async function handleMcp(context: MongocampContext, request: Request, options: McpOptions): Promise<Response> {
   const user = await context.auth.authenticate(request)
   const server = createMcpServer(context, user, options)
+  const bounded = await withBoundedBody(request, context.config.number(ConfigKeys.BodyMaxBytes))
   const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true })
   await server.connect(transport)
   try {
-    return await transport.handleRequest(request)
+    return await transport.handleRequest(bounded)
   }
   finally {
     void server.close()

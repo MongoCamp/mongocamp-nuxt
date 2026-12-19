@@ -87,15 +87,19 @@ function tooLarge(): MongocampError {
  * without one is read until the limit and then cancelled.
  */
 export async function readText(event: H3Event): Promise<string> {
-  const max = event.context.mongocampBodyMaxBytes ?? 0
-  if (max <= 0 || event.req.body === null) {
-    return event.req.text()
+  return readLimitedText(event.req, event.context.mongocampBodyMaxBytes ?? 0)
+}
+
+/** `readText` for a request without an event (the MCP endpoint, whose transport reads the body itself): at most `max` bytes, 0 is no limit. */
+export async function readLimitedText(request: Request, max: number): Promise<string> {
+  if (max <= 0 || request.body === null) {
+    return request.text()
   }
-  const declared = Number(event.req.headers.get('content-length') ?? Number.NaN)
+  const declared = Number(request.headers.get('content-length') ?? Number.NaN)
   if (declared > max) {
     throw tooLarge()
   }
-  const reader = event.req.body.getReader()
+  const reader = request.body.getReader()
   const decoder = new TextDecoder()
   let text = ''
   let total = 0

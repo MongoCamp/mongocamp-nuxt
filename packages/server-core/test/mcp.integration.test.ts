@@ -127,3 +127,63 @@ describe.runIf(await reachable())('MCP endpoint', () => {
     await client.close()
   })
 })
+
+// security review MC1: BODY_MAX_BYTES also limits the body of /mcp, which the SDK transport reads on its own
+describe.runIf(await reachable())('MCP endpoint body limit', () => {
+  const limit = 2000
+  let server: TestServer
+
+  beforeAll(async () => {
+    server = await createMongocampTestServer({ config: { BODY_MAX_BYTES: limit } })
+    await server.core.use(mcp())
+  })
+  afterAll(async () => {
+    await server?.close()
+  })
+
+  const headers = (token: string | null) => ({
+    'content-type': 'application/json',
+    'accept': 'application/json, text/event-stream',
+    ...(token !== null ? { authorization: `Bearer ${token}` } : {}),
+  })
+  const rpc = (padding: number) => JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: { padding: 'x'.repeat(padding) } })
+  const post = (body: BodyInit, token: string | null = server.admin.token, extra: RequestInit = {}) =>
+    server.core.fetch(new Request('http://test/mcp', { method: 'POST', headers: headers(token), body, ...extra }))
+
+  it('refuses a body over the limit by its content-length, with 413 and the code of the other routes', async () => {
+    const body = rpc(limit * 3)
+    const response = await post(body)
+    expect(response.status).toBe(413)
+    expect(response.headers.get('x-error-code')).toBe('4131')
+  })
+
+  it('refuses a body without a content-length once it has grown over the limit', async () => {
+    const encoder = new TextEncoder()
+    const chunks = [rpc(limit), 'x'.repeat(limit)].map(chunk => encoder.encode(chunk))
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = chunks.shift()
+        if (next === undefined) {
+          controller.close()
+        }
+        else {
+          controller.enqueue(next)
+        }
+      },
+    })
+    const response = await post(stream, server.admin.token, { duplex: 'half' } as RequestInit)
+    expect(response.status).toBe(413)
+    expect(response.headers.get('x-error-code')).toBe('4131')
+  })
+
+  it('answers a body within the limit as before', async () => {
+    const response = await post(rpc(10))
+    expect(response.status).toBe(200)
+    const answer = await response.json() as { result?: { tools?: unknown[] } }
+    expect(Array.isArray(answer.result?.tools)).toBe(true)
+  })
+
+  it('asks for credentials before it reads the body', async () => {
+    expect((await post(rpc(limit * 3), null)).status).toBe(401)
+  })
+})
