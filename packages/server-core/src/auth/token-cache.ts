@@ -450,18 +450,17 @@ export class TokenCache {
         [TokenCacheKeys.validTo]: new Date(this.now() + this.config.number(ConfigKeys.AuthExpiringDuration)),
       })
     }
-    await this.endOldest(user.userId)
+    const max = this.config.number(ConfigKeys.AuthTokensMaxPerUser)
+    if (max > 0) {
+      await this.endOldest(user.userId, max)
+    }
   }
 
   /**
    * `AUTH_TOKENS_MAX_PER_USER` (security review N4): a user holds at most that many tokens, the oldest end first. Every login and refresh
    * makes a token, so a stolen token could otherwise fill the collection. 0: no limit.
    */
-  private async endOldest(userId: string): Promise<void> {
-    const max = this.config.number(ConfigKeys.AuthTokensMaxPerUser)
-    if (max <= 0) {
-      return
-    }
+  private async endOldest(userId: string, max: number): Promise<void> {
     if (!this.useDatabase) {
       const tokens = [...this.byUser.get(userId) ?? []]
       for (const token of tokens.slice(0, Math.max(0, tokens.length - max))) {

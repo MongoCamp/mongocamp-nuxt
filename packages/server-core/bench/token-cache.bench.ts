@@ -10,7 +10,8 @@ const options = { time: 400, warmupTime: 100 }
 
 const collection = { insertOne: async () => ({}), deleteMany: async () => ({}), deleteOne: async () => ({}), findOne: async () => null, updateOne: async () => ({}) }
 const database = { db: () => ({ collection: () => collection }), internalCollectionName: (name: string) => name } as unknown as MongocampDatabase
-const configOf = (useDatabase: boolean) => ({ boolean: () => useDatabase, number: () => 3_600_000 }) as unknown as ConfigStore
+// the cap of tokens per user (AUTH_TOKENS_MAX_PER_USER) is off here: it counts the tokens of a user in the database, which this fake has none of
+const configOf = (useDatabase: boolean) => ({ boolean: () => useDatabase, number: (key: string) => key === 'AUTH_TOKENS_MAX_PER_USER' ? 0 : 3_600_000 }) as unknown as ConfigStore
 
 const user = (userId: string): UserInformation => ({ userId, password: 'x', apiKey: null, roles: ['user'] })
 
