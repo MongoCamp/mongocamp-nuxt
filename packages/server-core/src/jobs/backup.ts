@@ -28,6 +28,11 @@ import { withLock } from '../system/lock'
 export const BackupJobClass = 'mongocamp.BackupJob'
 export const BackupsBucket = 'backups'
 export const ManifestName = 'manifest.json'
+/**
+ * The id of a backup: its time and three random bytes (`2026-12-19T10-11-12-345Z-0a1b2c`). The directory storage touches only
+ * directories with such a name, so a `BACKUP_DIRECTORY` that holds anything else is safe from the retention (security review C6).
+ */
+const BackupIdPattern = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{6}$/
 
 export interface BackupCollection {
   name: string
@@ -92,13 +97,14 @@ function directoryStorage(directory: string): BackupStorage {
     },
     ids: async () => {
       try {
-        return (await readdir(directory, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name)
+        return (await readdir(directory, { withFileTypes: true })).filter(entry => entry.isDirectory() && BackupIdPattern.test(entry.name)).map(entry => entry.name)
       }
       catch {
         return []
       }
     },
-    remove: id => rm(join(directory, id), { recursive: true, force: true }),
+    // never a path that is not a backup id ('..', a name with a slash)
+    remove: async id => BackupIdPattern.test(id) ? rm(join(directory, id), { recursive: true, force: true }) : undefined,
   }
 }
 

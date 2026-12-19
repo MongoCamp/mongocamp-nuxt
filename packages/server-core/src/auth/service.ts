@@ -177,6 +177,8 @@ export class AuthService {
     if (user === undefined) {
       throw MongocampError.unauthorized(`the user ${userId} does not exist`)
     }
+    // security review C3: a disabled user is refused here too (X-AUTH-ACT-AS, server code that passes a user id), like at a login
+    requireEnabled(user)
     return new AuthorizedUser(user, await this.holder.findRoles(user.roles), undefined, false, this.internalPrefix)
   }
 

@@ -160,7 +160,7 @@ Off by default. A restart is required after a change. How the features are switc
 | `RATE_LIMIT_STORE` | `memory` | yes, restart | `memory` per instance, `mongo` shared by the instances (`mc_rate_limits`, TTL) |
 | `RATE_LIMIT_TRUSTED_PROXIES` | `[]` | yes | Addresses of proxies whose `X-Forwarded-For` is read for the client address |
 | `BACKUP_COLLECTIONS` | `[]` (declared and `mc_*`) | yes | Collections of a backup |
-| `BACKUP_DIRECTORY` | — (bucket `mc_backups`) | yes | Directory for the backups instead of the bucket |
+| `BACKUP_DIRECTORY` | — (bucket `mc_backups`) | yes | Directory for the backups instead of the bucket. Use a directory of its own: the retention removes only the sub-directories that are backup ids (`2026-12-19T10-11-12-345Z-0a1b2c`), but nothing else should live next to them |
 | `BACKUP_RETENTION` | `7` | yes | Backups that are kept (newest) |
 | `AUTH_SESSIONS` | `false` | yes, restart | 3.0: [sessions](/server/auth#sessions-with-refresh-rotation-3-0-opt-in) with rotating refresh tokens (httpOnly cookie) |
 | `AUTH_SESSION_DURATION` | `30d` | yes | 3.0: lifetime of a session |

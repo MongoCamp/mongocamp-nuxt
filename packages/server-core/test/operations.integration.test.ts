@@ -270,15 +270,22 @@ describe.runIf(await reachable())('backup and restore', () => {
       // the directory does not exist yet: nothing listed, no error
       expect(await listBackups(other.core.context)).toEqual([])
       await other.core.context.database.db().collection('mc_things').insertOne({ n: 1 })
+      // a backup that never finished (a backup id, no manifest) is removed; a directory that is no backup id is not ours (C6)
+      await mkdir(join(base, '1999-01-01T00-00-00-000Z-abcdef'), { recursive: true })
       await mkdir(join(base, '1999-old-without-manifest'), { recursive: true })
+      await mkdir(join(base, 'documents'), { recursive: true })
+      await writeFile(join(base, 'documents', 'important.txt'), 'not a backup')
       await writeFile(join(base, 'stray-file.txt'), 'not a backup')
       for (let i = 0; i < 3; i++) {
         await runBackup(other.core.context, { collections: ['mc_things'] })
       }
-      // the two newest remain, the older ones (also the one without a manifest) are removed, the stray file is not a backup and stays
+      // the two newest remain, the older ones (also the unfinished one) are removed; what is no backup id stays, with its content
       const names = (await readdir(base)).sort()
-      expect(names).toContain('stray-file.txt')
-      expect(names.filter(name => name !== 'stray-file.txt')).toHaveLength(2)
+      const unrelated = ['1999-old-without-manifest', 'documents', 'stray-file.txt']
+      expect(names).toEqual(expect.arrayContaining(unrelated))
+      expect(names).not.toContain('1999-01-01T00-00-00-000Z-abcdef')
+      expect(names.filter(name => !unrelated.includes(name))).toHaveLength(2)
+      expect(await readdir(join(base, 'documents'))).toEqual(['important.txt'])
       expect(await listBackups(other.core.context)).toHaveLength(2)
     }
     finally {

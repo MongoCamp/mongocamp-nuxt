@@ -89,6 +89,7 @@ Create the technical user with an API key once, e.g. in the admin UI or with `PA
 Since 2.7.0 an administrator can send a request **for** another user with the header `X-AUTH-ACT-AS: <userId>` (`ActAsHeader` of the core). It is meant for a trusted backend — server routes that check their own rules and call MongoCamp with an administrator API key — that still wants the [behaviours](/server/declared-collections#behaviours) of declared collections to work per user:
 
 - the **rights** stay the administrator's: the users need no grants, and the generic API stays closed to them;
+- a **disabled** user cannot be acted for (`401`, `the user is disabled`), like every other call of that user. The same holds for server code that passes a user id (`{ user: 'alice' }`); up to 3.5 both still worked for a disabled user;
 - the **behaviours** (`owner` scopes and 404 for foreign documents, `timestamps` users, `versioned`, `audit`), the read scopes and the document events see the acting user; `adminBypass` does not apply, because that user is no administrator;
 - the events and interceptor payloads carry the administrator as `actedBy`, and so do the audit records (3.1.1);
 - what bypasses the read scopes is decided by the acting user (3.1.1): the history of a document it cannot read (404), the history of a collection, `withDeleted`, copy and clear of a restricted collection and the files collections of a protected bucket (403) — unless that user is an administrator of the collection itself.

@@ -72,8 +72,9 @@ export function randomAlphanumeric(length: number): string {
 }
 
 function containsFilter(field: string, filter: string | undefined): Filter<Document> {
-  // the Scala server put the filter into the expression as it is, so a filter can be a regular expression
-  return filter ? { [field]: { $regex: `(.*?)${filter}(.*?)`, $options: 'i' } } : {}
+  // a part of the value, ignoring the case. The Scala server put the filter into the expression as it was, so it was a regular
+  // expression: a bad one (`(`) was a server error and a slow one kept the database busy (security review C5), so it is text now.
+  return filter ? { [field]: { $regex: filter.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`), $options: 'i' } } : {}
 }
 
 async function paginate<T>(collection: Collection, filter: Filter<Document>, paging: Paging, map: (document: Document) => T) {
