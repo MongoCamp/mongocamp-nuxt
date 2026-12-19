@@ -729,6 +729,19 @@ describe('tokens per user (N4)', () => {
     expect(await cache.validateToken(tokens[0]!)).toBeDefined()
   }, 30_000)
 
+  it('counts the tokens of a user in the database only when the cap is on', async () => {
+    for (const [cap, calls] of [['0', 0], ['3', 1]] as const) {
+      const cache = cappedCache({ AUTH_TOKENS_MAX_PER_USER: cap })
+      // the getter builds a new collection object on every call: one object for the getter and the spy
+      const collection = cache.collection
+      vi.spyOn(cache, 'collection', 'get').mockReturnValue(collection)
+      const count = vi.spyOn(collection, 'countDocuments')
+      await cache.saveToken(`token-${randomBytes(8).toString('hex')}`, user)
+      expect(count, `cap ${cap}`).toHaveBeenCalledTimes(calls)
+      vi.restoreAllMocks()
+    }
+  })
+
   it('caps the tokens in memory too, without AUTH_CACHE_DB', async () => {
     const cache = cappedCache({ AUTH_CACHE_DB: 'false', AUTH_TOKENS_MAX_PER_USER: '3' })
     const tokens = await mint(cache, user, 5)
