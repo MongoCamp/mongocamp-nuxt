@@ -75,6 +75,8 @@ export const ErrorCodes = {
   refreshTokenReused: 4014,
   /** 400 (3.0.0): a token of an auth flow (verification, reset, invitation, magic link) that is used, expired or unknown. */
   invalidAuthToken: 4403,
+  /** 403: a browser request of an origin that `CORS_ORIGINS_ALLOWED` does not list reached an endpoint that checks it (`/mcp`). */
+  originNotAllowed: 4036,
   /** 403 (3.0.0): login of a user with an unverified e-mail address (`AUTH_REQUIRE_VERIFIED_EMAIL`). */
   emailNotVerified: 4035,
 } as const

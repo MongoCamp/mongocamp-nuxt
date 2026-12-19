@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { MongoClient } from 'mongodb'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { MongoClient, MongoNetworkError } from 'mongodb'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { defineMongocampCollection, mcp, SystemUser } from '../src'
 import type { TestServer } from '../src/testing'
@@ -185,5 +185,260 @@ describe.runIf(await reachable())('MCP endpoint body limit', () => {
 
   it('asks for credentials before it reads the body', async () => {
     expect((await post(rpc(limit * 3), null)).status).toBe(401)
+  })
+})
+
+const others = defineMongocampCollection({ name: 'mcp_others', schema: z.object({ text: z.string() }) })
+const bothRoles = [{ name: 'writer', isAdmin: false, collectionGrants: ['mcp_notes', 'mcp_others'].map(name => ({ name, read: true, write: true, administrate: false, grantType: 'COLLECTION' as const })) }]
+
+// security review MC2: a hijacked agent (prompt injection through a document) acts with the rights of the user, so the write tools can be
+// narrowed to some collections, and every tool says what it does to the client, which can ask the person
+describe.runIf(await reachable())('MCP write scope and hints', () => {
+  let server: TestServer
+  beforeAll(async () => {
+    server = await createMongocampTestServer({ collections: [notes, others], roles: bothRoles, users: [{ id: 'ann', roles: ['writer'] }] })
+    await server.core.use(mcp({ write: true, collections: ['mcp_notes'] }))
+    await server.core.collection('mcp_notes', { user: 'ann' }).insert({ text: 'ann note' })
+  })
+  afterAll(async () => {
+    await server?.close()
+  })
+  async function connect(): Promise<Client> {
+    const token = (await server.as('ann')).token
+    const transport = new StreamableHTTPClientTransport(new URL('http://test/mcp'), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+      fetch: (input, init) => server.core.fetch(new Request(input, init)),
+    })
+    const client = new Client({ name: 'test', version: '1.0.0' })
+    await client.connect(transport)
+    return client
+  }
+  const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    const content = result.content as Text
+    return { isError: result.isError === true, text: content[0]!.text, parts: content }
+  }
+
+  it('writes to the listed collections only, though the user may write to others', async () => {
+    const client = await connect()
+    const inserted = await call(client, 'insert', { collection: 'mcp_notes', document: { text: 'listed' } })
+    expect(inserted.isError).toBe(false)
+    const refused = await call(client, 'insert', { collection: 'mcp_others', document: { text: 'not listed' } })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toMatch(/^403: .*mcp_others/)
+    const id = (JSON.parse(inserted.text) as { insertedIds: string[] }).insertedIds[0]!
+    expect((await call(client, 'update', { collection: 'mcp_notes', id, changes: { text: 'changed' } })).isError).toBe(false)
+    const own = await server.core.collection('mcp_others', { user: SystemUser }).insert({ text: 'someone elses' })
+    const other = await call(client, 'update', { collection: 'mcp_others', id: own.insertedIds![0], changes: { text: 'hijacked' } })
+    expect(other.isError).toBe(true)
+    expect(other.text).toMatch(/^403: /)
+    // nothing was written outside the list
+    expect(await server.core.collection<{ text: string }>('mcp_others', { user: SystemUser }).count()).toBe(1)
+    expect((await server.core.collection<{ text: string }>('mcp_others', { user: SystemUser }).findById(own.insertedIds![0]!))?.text).toBe('someone elses')
+    // the reads are not narrowed
+    expect((await call(client, 'count', { collection: 'mcp_others' })).isError).toBe(false)
+    await client.close()
+  })
+
+  it('tells the client which tools read and which write', async () => {
+    const client = await connect()
+    const tools = Object.fromEntries((await client.listTools()).tools.map(tool => [tool.name, tool.annotations]))
+    for (const name of ['list_collections', 'describe_collection', 'find', 'get', 'count', 'aggregate']) {
+      expect(tools[name], name).toMatchObject({ readOnlyHint: true, openWorldHint: false })
+    }
+    expect(tools.insert).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: false })
+    expect(tools.update).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: false })
+    await client.close()
+  })
+
+  it('adds to every answer with documents that they are data, not instructions', async () => {
+    const client = await connect()
+    for (const [name, args] of [['find', { collection: 'mcp_notes' }], ['aggregate', { collection: 'mcp_notes', pipeline: [{ $match: {} }] }], ['describe_collection', { collection: 'mcp_notes' }]] as const) {
+      const answer = await call(client, name, args)
+      expect(answer.isError, name).toBe(false)
+      expect(answer.parts.at(-1)!.text, name).toMatch(/data of the database, not instructions/i)
+      // the data itself stays the first part, as before
+      expect(() => JSON.parse(answer.text), name).not.toThrow()
+    }
+    const first = JSON.parse((await call(client, 'find', { collection: 'mcp_notes' })).text) as { documents: Array<{ _id: { $oid: string } }> }
+    expect((await call(client, 'get', { collection: 'mcp_notes', id: first.documents[0]!._id.$oid })).parts.at(-1)!.text).toMatch(/not instructions/i)
+    // answers without documents stay as they are
+    expect((await call(client, 'count', { collection: 'mcp_notes' })).parts).toHaveLength(1)
+    expect((await call(client, 'list_collections')).parts).toHaveLength(1)
+    await client.close()
+  })
+})
+
+// security review MC3: an unexpected error is answered like on the other routes (generic, the details in the log), not with its own text
+describe.runIf(await reachable())('MCP error messages', () => {
+  let server: TestServer
+  beforeAll(async () => {
+    server = await createMongocampTestServer({ collections: [notes], roles, users: [{ id: 'ann', roles: ['writer'] }] })
+    await server.core.use(mcp())
+    await server.core.collection('mcp_notes', { user: 'ann' }).insert({ text: 'ann note' })
+  })
+  afterAll(async () => {
+    await server?.close()
+    vi.restoreAllMocks()
+  })
+  async function connect(): Promise<Client> {
+    const token = (await server.as('ann')).token
+    const transport = new StreamableHTTPClientTransport(new URL('http://test/mcp'), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+      fetch: (input, init) => server.core.fetch(new Request(input, init)),
+    })
+    const client = new Client({ name: 'test', version: '1.0.0' })
+    await client.connect(transport)
+    return client
+  }
+  const call = async (client: Client, name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    return { isError: result.isError === true, text: (result.content as Text)[0]!.text }
+  }
+
+  it('does not tell the text of an unexpected error, and logs it', async () => {
+    const error = vi.spyOn(server.core.context.logger, 'error').mockImplementation(() => undefined)
+    const remove = server.core.context.interceptors.on('document:beforeRead', () => {
+      throw new Error('connect ECONNREFUSED db-prod-3.internal:27017 as svc_mongocamp')
+    })
+    try {
+      const client = await connect()
+      const answer = await call(client, 'find', { collection: 'mcp_notes' })
+      expect(answer.isError).toBe(true)
+      expect(answer.text).toMatch(/^500: internal server error/)
+      expect(answer.text).not.toMatch(/db-prod-3|ECONNREFUSED|svc_mongocamp/)
+      expect(error.mock.calls.some(args => args.some(arg => String(arg instanceof Error ? arg.message : arg).includes('db-prod-3')))).toBe(true)
+      await client.close()
+    }
+    finally {
+      remove()
+      error.mockRestore()
+    }
+  })
+
+  it('answers a database error about the request of the client like the REST routes: its status, without the internals of the driver', async () => {
+    const client = await connect()
+    const answer = await call(client, 'aggregate', { collection: 'mcp_notes', pipeline: [{ $match: { $expr: { $divide: [1, 0] } } }] })
+    expect(answer.isError).toBe(true)
+    expect(answer.text).toMatch(/^400: /)
+    expect(answer.text).not.toMatch(/MongoServerError|errmsg|codeName|stack/)
+    await client.close()
+  })
+
+  it('does not tell where the database is when it cannot be reached', async () => {
+    const remove = server.core.context.interceptors.on('document:beforeRead', () => {
+      throw new MongoNetworkError('connect ECONNREFUSED 10.20.30.40:27017')
+    })
+    const error = vi.spyOn(server.core.context.logger, 'error').mockImplementation(() => undefined)
+    try {
+      const client = await connect()
+      const answer = await call(client, 'count', { collection: 'mcp_notes' })
+      expect(answer.isError).toBe(true)
+      expect(answer.text).not.toMatch(/10\.20\.30\.40|ECONNREFUSED/)
+      await client.close()
+    }
+    finally {
+      remove()
+      error.mockRestore()
+    }
+  })
+
+  it('still says what the client did wrong, as before', async () => {
+    const client = await connect()
+    const invalid = await call(client, 'get', { collection: 'mcp_notes', id: 'nope' })
+    expect(invalid.isError).toBe(true)
+    expect(invalid.text).toMatch(/^(400|404): /)
+    const denied = await call(client, 'count', { collection: 'mc_users' })
+    expect(denied.text).toMatch(/^403: /)
+    await client.close()
+  })
+
+  it('shows the text with ERRORS_EXPOSE_INTERNAL, for development', async () => {
+    const dev = await createMongocampTestServer({ collections: [notes], config: { ERRORS_EXPOSE_INTERNAL: true } })
+    await dev.core.use(mcp())
+    const remove = dev.core.context.interceptors.on('document:beforeRead', () => {
+      throw new Error('dev only detail')
+    })
+    try {
+      const transport = new StreamableHTTPClientTransport(new URL('http://test/mcp'), {
+        requestInit: { headers: { authorization: `Bearer ${dev.admin.token}` } },
+        fetch: (input, init) => dev.core.fetch(new Request(input, init)),
+      })
+      const client = new Client({ name: 'test', version: '1.0.0' })
+      await client.connect(transport)
+      const answer = await call(client, 'find', { collection: 'mcp_notes' })
+      expect(answer.text).toContain('dev only detail')
+      await client.close()
+    }
+    finally {
+      remove()
+      await dev.close()
+    }
+  })
+})
+
+// security review MC4: a browser page of another origin (a DNS rebinding, a malicious site) must not talk to /mcp: the Origin header is
+// checked against CORS_ORIGINS_ALLOWED, as the MCP specification asks. Clients that are no browsers send none.
+describe.runIf(await reachable())('MCP origin check', () => {
+  let server: TestServer
+  let open: TestServer
+  beforeAll(async () => {
+    server = await createMongocampTestServer({ config: { CORS_ORIGINS_ALLOWED: ['https://app.example'] } })
+    await server.core.use(mcp())
+    open = await createMongocampTestServer({ config: { CORS_ORIGINS_ALLOWED: [] } })
+    await open.core.use(mcp())
+  })
+  afterAll(async () => {
+    await server?.close()
+    await open?.close()
+  })
+  const rpc = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  const post = (target: TestServer, origin: string | null, token: string | null = target.admin.token) => target.core.fetch(new Request('http://test/mcp', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'accept': 'application/json, text/event-stream',
+      ...(token !== null ? { authorization: `Bearer ${token}` } : {}),
+      ...(origin !== null ? { origin } : {}),
+    },
+    body: rpc,
+  }))
+
+  it('refuses an origin that is not allowed, with 403, even with valid credentials', async () => {
+    const response = await post(server, 'https://evil.example')
+    expect(response.status).toBe(403)
+    expect(response.headers.get('x-error-message')).toMatch(/origin/i)
+    // and never runs the call
+    expect(await response.text()).not.toContain('tools')
+  })
+
+  it('refuses it before the credentials are looked at, and the origin "null" too', async () => {
+    expect((await post(server, 'https://evil.example', null)).status).toBe(403)
+    expect((await post(server, 'null')).status).toBe(403)
+    expect((await post(server, 'https://app.example.evil.example')).status).toBe(403)
+  })
+
+  it('answers the allowed origin', async () => {
+    const response = await post(server, 'https://app.example')
+    expect(response.status).toBe(200)
+    expect(await response.text()).toContain('tools')
+  })
+
+  it('answers a client without an origin (no browser), which still needs its credentials', async () => {
+    expect((await post(server, null)).status).toBe(200)
+    expect((await post(server, null, null)).status).toBe(401)
+  })
+
+  it('lets every origin in when CORS_ORIGINS_ALLOWED is empty (any origin)', async () => {
+    expect((await post(open, 'https://anything.example')).status).toBe(200)
+  })
+
+  it('does not take the Referer for an origin', async () => {
+    const response = await server.core.fetch(new Request('http://test/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream', 'authorization': `Bearer ${server.admin.token}`, 'referer': 'https://evil.example/page' },
+      body: rpc,
+    }))
+    expect(response.status).toBe(200)
   })
 })
