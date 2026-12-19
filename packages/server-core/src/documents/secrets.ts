@@ -8,10 +8,10 @@ import { referencedPath } from './field-access'
  * search, get, export, aggregate (the pipeline starts with `$unset` of them) and distinct of that collection; projections that copy
  * them under another name are refused. A `$lookup` from another collection into it is not covered.
  */
-export const SecretUserFields = ['password'] as const
+export const SecretUserFields = ['password', 'apiKeyHash'] as const
 
 /** With `USERS_READ_HIDE_API_KEY` (2.6.0) the api key is a secret field too. */
-export const SecretUserFieldsWithApiKey = ['password', 'apiKey'] as const
+export const SecretUserFieldsWithApiKey = ['password', 'apiKey', 'apiKeyHash'] as const
 
 /** The secret fields of a collection by its full name (`mc_users`, `<default database>:mc_users`), empty for every other collection. */
 export function secretFieldsOf(database: MongocampDatabase, collection: string): readonly string[] {

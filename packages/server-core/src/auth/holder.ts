@@ -10,6 +10,7 @@ import type { PaginationInfo, Paging } from '../http/paging'
 import { DefaultRowsPerPage, paginateList, paginationInfo, resolvePaging } from '../http/paging'
 import type { Role, UserInformation } from './model'
 import { AllNames, GrantTypes, toRole, toUserInformation } from './model'
+import { hashApiKey } from './api-keys'
 import { hashPassword, legacyPasswordHash, sameSecret } from './password'
 
 /** Where users and roles come from (`AuthHolder.scala`): the database (`AUTH_HANDLER=mongo`) or the configuration (`static`). */
@@ -50,6 +51,14 @@ export const ApiKeyIndex = {
   partialFilter: { apiKey: { $type: 'string' } },
   uniqueName: 'apiKey_unique',
   lookupName: 'apiKey_lookup',
+} as const
+
+/** Security review C1: the hash of the api key; the unique index works like the one of the plaintext key above. */
+export const ApiKeyHashIndex = {
+  key: { apiKeyHash: 1 },
+  partialFilter: { apiKeyHash: { $type: 'string' } },
+  uniqueName: 'apiKeyHash_unique',
+  lookupName: 'apiKeyHash_lookup',
 } as const
 
 function isDuplicateKeyError(error: unknown): boolean {
@@ -108,6 +117,8 @@ export class MongoAuthHolder implements AuthHolder {
     await this.users.createIndex({ userId: 1 }, { unique: true })
     await this.rolesCollection.createIndex({ name: 1 }, { unique: true })
     await this.createApiKeyIndex(warn, log)
+    await this.createApiKeyHashIndex(warn)
+    await this.hashApiKeys(warn, log)
     await this.createProfileIndexes(warn)
   }
 
@@ -190,6 +201,49 @@ export class MongoAuthHolder implements AuthHolder {
     }
   }
 
+  async createApiKeyHashIndex(warn: (message: string) => void = console.warn): Promise<void> {
+    try {
+      await this.users.createIndex(ApiKeyHashIndex.key, { name: ApiKeyHashIndex.uniqueName, unique: true, partialFilterExpression: ApiKeyHashIndex.partialFilter })
+    }
+    catch (error) {
+      if (!isDuplicateKeyError(error)) {
+        throw error
+      }
+      warn(`users share an apiKeyHash, created the index ${ApiKeyHashIndex.lookupName} without uniqueness: ${(error as Error).message}`)
+      await this.users.createIndex(ApiKeyHashIndex.key, { name: ApiKeyHashIndex.lookupName, partialFilterExpression: ApiKeyHashIndex.partialFilter })
+      return
+    }
+    if (await this.users.indexExists(ApiKeyHashIndex.lookupName)) {
+      await this.users.dropIndex(ApiKeyHashIndex.lookupName)
+    }
+  }
+
+  /**
+   * Stores the plaintext api keys of an older version as their hash (security review C1), at the start. Answers how many it changed. A key
+   * that another user has too stays as it is (the unique index refuses its hash) and is reported; it is accepted and hashed when it is
+   * used and the other one is gone.
+   */
+  async hashApiKeys(warn: (message: string) => void = console.warn, log: (message: string) => void = console.info): Promise<number> {
+    let changed = 0
+    for (const document of await this.users.find({ apiKey: { $type: 'string', $ne: '' } }).toArray()) {
+      const apiKey = document.apiKey as string
+      try {
+        const result = await this.users.updateOne({ _id: document._id, apiKey }, { $set: { apiKeyHash: hashApiKey(apiKey), apiKey: null } })
+        changed += result.modifiedCount
+      }
+      catch (error) {
+        if (!isDuplicateKeyError(error)) {
+          throw error
+        }
+        warn(`the user ${String(document.userId)} has the same apiKey as another user, it stays stored as it is`)
+      }
+    }
+    if (changed > 0) {
+      log(`${changed} api keys were stored as plaintext, now stored as their hash`)
+    }
+    return changed
+  }
+
   async allUsers(filter: string | undefined, paging: Paging) {
     return paginate(this.users, containsFilter('userId', filter), paging, toUserInformation)
   }
@@ -208,9 +262,17 @@ export class MongoAuthHolder implements AuthHolder {
   }
 
   async findUserByApiKeyOption(apiKey: string): Promise<UserInformation | undefined> {
-    // the `$type` makes the query match the partial filter of the index, a plain equality would scan the collection
-    const document = await this.users.findOne({ apiKey: { $eq: apiKey, $type: 'string' } })
-    return document ? toUserInformation(document) : undefined
+    const hashed = await this.users.findOne({ apiKeyHash: { $eq: hashApiKey(apiKey), $type: 'string' } })
+    if (hashed) {
+      return toUserInformation(hashed)
+    }
+    // a plaintext key of an older version that arrived after the start (a restored backup): accepted, and hashed now
+    const legacy = await this.users.findOne({ apiKey: { $eq: apiKey, $type: 'string' } })
+    if (!legacy) {
+      return undefined
+    }
+    await this.users.updateOne({ _id: legacy._id, apiKey }, { $set: { apiKeyHash: hashApiKey(apiKey), apiKey: null } }).catch(() => undefined)
+    return toUserInformation(legacy)
   }
 
   async findRoles(names: string[]): Promise<Role[]> {
@@ -223,7 +285,8 @@ export class MongoAuthHolder implements AuthHolder {
       throw MongocampError.badRequest('User already exists.')
     }
     try {
-      await this.users.insertOne({ ...user, password: await hashPassword(user.password) })
+      const hashedKey = user.apiKey !== null && user.apiKey !== '' ? { apiKey: null, apiKeyHash: hashApiKey(user.apiKey) } : {}
+      await this.users.insertOne({ ...user, ...hashedKey, password: await hashPassword(user.password) })
     }
     catch (error) {
       // 3.0.0: the unique e-mail address (or identity) of another user
@@ -253,7 +316,7 @@ export class MongoAuthHolder implements AuthHolder {
   async updateApiKey(userId: string): Promise<{ apiKey: string, user: UserInformation }> {
     await findUser(this, userId)
     const apiKey = randomAlphanumeric(this.config.number(ConfigKeys.AuthApiKeyLength))
-    const result = await this.users.updateOne({ userId }, { $set: { apiKey } })
+    const result = await this.users.updateOne({ userId }, { $set: { apiKeyHash: hashApiKey(apiKey), apiKey: null } })
     if (!(result.acknowledged && result.modifiedCount === 1)) {
       throw MongocampError.badRequest('could not update apikey for user')
     }

@@ -16,6 +16,16 @@ Changes to a user apply to tokens that were already issued (`mongo` handler):
 - Deleting a user revokes all of their tokens. A token of a deleted user answers `401`.
 - New roles, changed grants and a new API key apply immediately.
 
+## API keys
+
+An API key is a long-lived credential, so the server stores only its SHA-256 (`apiKeyHash` in `mc_users`), like it does for tokens. The consequences:
+
+- `PATCH /auth/profile/apikey` and `PATCH /admin/users/{userId}/apikey` answer the new key **once**. Later `UserProfile.apiKey` (login, `GET /auth/profile`, the admin user routes) is `null`; make a new key when one is lost.
+- A key that an administrator sets when it creates a user is hashed on the way in. Choose a random one: a short key can be guessed from its hash by anyone who can read it. The generated ones have `AUTH_APIKEYLENGTH` characters (32 by default).
+- Keys that an older version stored as plaintext are hashed when the server starts (the log says how many). A key that two users share stays as it is, with a warning, until one of them has another. A plaintext key that arrives later (a restored backup) is accepted and hashed at its first use.
+- The users of `AUTH_USERS` (the static handler) keep their keys in the configuration, as before.
+- `apiKeyHash` is never answered by the document routes, and an older backup that holds plaintext keys still works (see above).
+
 ## Passwords
 
 Passwords are stored as salted **scrypt** hashes. Hashes of older servers are replaced at the next successful login (see [Migration to 2.0](/migration/to-2.0#users-tokens-and-jobs)). Basic auth remembers a verified password for 60 seconds while the stored hash is unchanged.

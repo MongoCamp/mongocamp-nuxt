@@ -15,7 +15,7 @@ The server accepts three kinds of credentials on every secured route. Each one c
 ```ts
 const { login, logout, isLoggedIn, isAuthenticated, userRoles, userGrants } = useMongocampAuth()
 
-const profile = await login('alice', 'secret') // UserProfile: user, isAdmin, roles, grants, apiKey
+const profile = await login('alice', 'secret') // UserProfile: user, isAdmin, roles, grants (apiKey is null: the server keeps only its hash)
 isLoggedIn.value // true
 userRoles.value // ['editor']
 await isAuthenticated() // asks the server whether the token is still valid

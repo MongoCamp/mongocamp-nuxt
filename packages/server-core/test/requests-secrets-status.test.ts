@@ -49,15 +49,15 @@ describe('secret fields', () => {
   const database = { db: () => ({ databaseName: 'main' }), internalCollectionName: (name: string) => `mc_${name}` } as unknown as MongocampDatabase
 
   it('are the password of the users collection of the default database only', () => {
-    expect(secretFieldsOf(database, 'mc_users')).toEqual(['password'])
-    expect(secretFieldsOf(database, 'main:mc_users')).toEqual(['password'])
+    expect(secretFieldsOf(database, 'mc_users')).toEqual(['password', 'apiKeyHash'])
+    expect(secretFieldsOf(database, 'main:mc_users')).toEqual(['password', 'apiKeyHash'])
     expect(secretFieldsOf(database, 'other:mc_users')).toEqual([])
     expect(secretFieldsOf(database, 'users')).toEqual([])
   })
 
   it('include the api key with USERS_READ_HIDE_API_KEY (2.6.0)', () => {
     const hiding = { ...database, db: database.db, internalCollectionName: database.internalCollectionName, hidesUserApiKeys: true } as unknown as MongocampDatabase
-    expect(secretFieldsOf(hiding, 'mc_users')).toEqual(['password', 'apiKey'])
+    expect(secretFieldsOf(hiding, 'mc_users')).toEqual(['password', 'apiKey', 'apiKeyHash'])
     expect(secretFieldsOf(hiding, 'other:mc_users')).toEqual([])
   })
 

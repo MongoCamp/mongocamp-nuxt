@@ -30,7 +30,7 @@ export interface OutboxEntry {
   claimedAt?: Date
 }
 
-const UserSecrets = ['password', 'apiKey', 'mfa'] as const
+const UserSecrets = ['password', 'apiKey', 'apiKeyHash', 'mfa'] as const
 
 function withoutUserSecrets(user: unknown): unknown {
   if (user === null || typeof user !== 'object') {
