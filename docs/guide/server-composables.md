@@ -4,14 +4,14 @@ These are auto-imported in the server code of your application (`server/api`, `s
 
 ## `useMongocampEventApi(event, token?)`
 
-The generated client for server code. It authenticates with the module's `apiKey`. Without a key, it uses `token` (e.g. the token of the current request).
+The generated client for server code. It authenticates with the `token` you pass (e.g. the token of the current request). Without a token, it uses the module's `apiKey`.
 
 ::: tip Since 2.8: `useMongocampEventApi`
 Before 2.8 this composable was called `useMongocampApi(event)` — the name of the browser composable `useMongocampApi()`. An editor or a type check over the whole project (the root `.nuxt/tsconfig.json` includes `server/**`, but only the browser declaration) then resolved the browser one. 3.0 removed the old server name. Type-check server code with `.nuxt/tsconfig.server.json` (Nuxt 4's project references) to get the server declarations.
 :::
 
-::: warning The api key wins
-With an `apiKey` in the module options every call runs with the rights of the **key's user**, also when you pass the token of the request; in development a warning says so once. For calls with the rights of the caller use [`useMongocampServerCollection(name, { user: event })`](#usemongocampservercollection-name-user), or a module without `apiKey`.
+::: warning The token wins (up to 3.5 the api key did)
+A token that you pass is the identity of the call, also when the module has an `apiKey`: the call runs with the rights of the token's user. Up to 3.5 the key won, so a route that forwarded the token of a user ran with the rights of the **key's user** (an administrator, as a rule) and only development warned about it. A call without a token (or with an empty one) runs with the rights of the key's user. For the behaviours of declared collections per user use [`useMongocampServerCollection(name, { user: event })`](#usemongocampservercollection-name-user).
 :::
 
 ```ts

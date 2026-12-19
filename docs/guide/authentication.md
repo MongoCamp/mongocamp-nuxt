@@ -70,7 +70,7 @@ export default defineNuxtRouteMiddleware((to) => {
 
 ## Server code with an API key
 
-In server routes, `useMongocampEventApi(event)` (before 2.8 `useMongocampApi(event)`) authenticates with the module's `apiKey` option. If no key is set, it uses the token you pass as the second argument:
+In server routes, `useMongocampEventApi(event)` (before 2.8 `useMongocampApi(event)`) authenticates with the token you pass as the second argument. Without a token, it uses the module's `apiKey` option (the token wins; up to 3.5 the key did):
 
 ```ts
 // server/api/report.get.ts

@@ -6,7 +6,7 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 
 - [ ] `AUTH_SECRET`: your own secret for the tokens, shared by every instance. Without it the server generates one and stores it in the database.
 - [ ] Change the password of `admin`, which the first start printed to the log, or remove that user.
-- [ ] Api keys only on the server: the module option `apiKey` is private and never sent to the browser. With an api key, `useMongocampEventApi(event)` calls run with the rights of the **key's** user, even when a token is given; in development a warning says so.
+- [ ] Api keys only on the server: the module option `apiKey` is private and never sent to the browser. `useMongocampEventApi(event)` calls without a token run with the rights of the **key's** user; a token that you pass is used instead (up to 3.5 the key won, even when a token was given). Pass the token of the request wherever a call should run with the rights of the caller.
 - [ ] Rate limiting of `/auth/login` and of Basic auth belongs in front of the server (reverse proxy, platform). The server compares passwords and api keys in constant time but does not count attempts.
 
 ## What clients may send
