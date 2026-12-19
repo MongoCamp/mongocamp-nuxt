@@ -31,11 +31,11 @@ All URIs are relative to *http://localhost*
 
 ## generateNewApiKey
 
-> JsonValueString generateNewApiKey()
+> JsonValueString generateNewApiKey(currentPasswordRequest)
 
 Update ApiKey
 
-Generate new ApiKey of logged in User
+Generate new ApiKey of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The key is answered once, only its hash is stored.
 
 ### Example
 
@@ -59,8 +59,13 @@ async function example() {
   });
   const api = new AuthApi(config);
 
+  const body = {
+    // CurrentPasswordRequest
+    currentPasswordRequest: ...,
+  } satisfies GenerateNewApiKeyRequest;
+
   try {
-    const data = await api.generateNewApiKey();
+    const data = await api.generateNewApiKey(body);
     console.log(data);
   } catch (error) {
     console.error(error);
@@ -73,7 +78,10 @@ example().catch(console.error);
 
 ### Parameters
 
-This endpoint does not need any parameter.
+
+| Name | Type | Description  | Notes |
+|------------- | ------------- | ------------- | -------------|
+| **currentPasswordRequest** | [CurrentPasswordRequest](CurrentPasswordRequest.md) |  | |
 
 ### Return type
 
@@ -85,7 +93,7 @@ This endpoint does not need any parameter.
 
 ### HTTP request headers
 
-- **Content-Type**: Not defined
+- **Content-Type**: `application/json`
 - **Accept**: `application/json`
 
 
@@ -1217,7 +1225,7 @@ This endpoint does not need any parameter.
 
 Update Password
 
-Change Password of logged in User. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
+Change Password of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
 
 ### Example
 

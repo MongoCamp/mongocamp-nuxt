@@ -307,7 +307,7 @@ export interface paths {
         head?: never;
         /**
          * Update Password
-         * @description Change Password of logged in User. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
+         * @description Change Password of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
          */
         patch: operations["updatePassword"];
         trace?: never;
@@ -327,7 +327,7 @@ export interface paths {
         head?: never;
         /**
          * Update ApiKey
-         * @description Generate new ApiKey of logged in User
+         * @description Generate new ApiKey of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The key is answered once, only its hash is stored.
          */
         patch: operations["generateNewApiKey"];
         trace?: never;
@@ -3005,6 +3005,12 @@ export interface components {
         /** PasswordUpdateRequest */
         PasswordUpdateRequest: {
             password: string;
+            /** @description The current password of the logged in user. Required by PATCH /auth/profile/password (400 without it, 401 when it is wrong), not used by the admin route for another user. */
+            currentPassword?: string;
+        };
+        /** CurrentPasswordRequest */
+        CurrentPasswordRequest: {
+            currentPassword: string;
         };
         /** PipelineStage */
         PipelineStage: {
@@ -4239,7 +4245,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CurrentPasswordRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {

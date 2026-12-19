@@ -19,6 +19,11 @@ import {
     CollectionPermissionToJSON,
 } from '../models/CollectionPermission';
 import {
+    type CurrentPasswordRequest,
+    CurrentPasswordRequestFromJSON,
+    CurrentPasswordRequestToJSON,
+} from '../models/CurrentPasswordRequest';
+import {
     type EmailRequest,
     EmailRequestFromJSON,
     EmailRequestToJSON,
@@ -98,6 +103,13 @@ import {
     UserProfileFromJSON,
     UserProfileToJSON,
 } from '../models/UserProfile';
+
+export interface GenerateNewApiKeyRequest {
+    /**
+     * 
+     */
+    currentPasswordRequest: CurrentPasswordRequest;
+}
 
 export interface InviteUserRequest {
     /**
@@ -205,10 +217,19 @@ export class AuthApi extends runtime.BaseAPI {
     /**
      * Creates request options for generateNewApiKey without sending the request
      */
-    async generateNewApiKeyRequestOpts(): Promise<runtime.RequestOpts> {
+    async generateNewApiKeyRequestOpts(requestParameters: GenerateNewApiKeyRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['currentPasswordRequest'] == null) {
+            throw new runtime.RequiredError(
+                'currentPasswordRequest',
+                'Required parameter "currentPasswordRequest" was null or undefined when calling generateNewApiKey().'
+            );
+        }
+
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
 
         if (this.configuration && (this.configuration.username !== undefined || this.configuration.password !== undefined)) {
             headerParameters["Authorization"] = "Basic " + btoa((this.configuration.username || "") + ":" + (this.configuration.password || ""));
@@ -233,26 +254,27 @@ export class AuthApi extends runtime.BaseAPI {
             method: 'PATCH',
             headers: headerParameters,
             query: queryParameters,
+            body: CurrentPasswordRequestToJSON(requestParameters['currentPasswordRequest']),
         };
     }
 
     /**
-     * Generate new ApiKey of logged in User
+     * Generate new ApiKey of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The key is answered once, only its hash is stored.
      * Update ApiKey
      */
-    async generateNewApiKeyRaw(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JsonValueString>> {
-        const requestOptions = await this.generateNewApiKeyRequestOpts();
+    async generateNewApiKeyRaw(requestParameters: GenerateNewApiKeyRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JsonValueString>> {
+        const requestOptions = await this.generateNewApiKeyRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.JSONApiResponse(response, (jsonValue) => JsonValueStringFromJSON(jsonValue));
     }
 
     /**
-     * Generate new ApiKey of logged in User
+     * Generate new ApiKey of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The key is answered once, only its hash is stored.
      * Update ApiKey
      */
-    async generateNewApiKey(initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JsonValueString> {
-        const response = await this.generateNewApiKeyRaw(initOverrides);
+    async generateNewApiKey(requestParameters: GenerateNewApiKeyRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JsonValueString> {
+        const response = await this.generateNewApiKeyRaw(requestParameters, initOverrides);
         return await response.value();
     }
 
@@ -1136,7 +1158,7 @@ export class AuthApi extends runtime.BaseAPI {
     }
 
     /**
-     * Change Password of logged in User. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
+     * Change Password of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
      * Update Password
      */
     async updatePasswordRaw(requestParameters: UpdatePasswordRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<JsonValueBoolean>> {
@@ -1147,7 +1169,7 @@ export class AuthApi extends runtime.BaseAPI {
     }
 
     /**
-     * Change Password of logged in User. The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
+     * Change Password of logged in User. Needs the current password (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN). The other tokens of the user are revoked, the bearer token that was used for the call stays valid.
      * Update Password
      */
     async updatePassword(requestParameters: UpdatePasswordRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<JsonValueBoolean> {

@@ -13,6 +13,7 @@ See [Authentication](/guide/authentication) for the client side.
 Changes to a user apply to tokens that were already issued (`mongo` handler):
 
 - A new password revokes all tokens of the user. `PATCH /auth/profile/password` keeps the token used for the call, so the user stays logged in and the other sessions end.
+- `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the **current password** in the body (`currentPassword`; `400` without it, `401` when it is wrong, and a wrong one counts against `RATE_LIMIT_LOGIN` like a failed login). A token or an api key alone is not enough to take an account over: whoever has one cannot change the password or make a key that outlasts it. The admin routes for another user (`PATCH /admin/users/{userId}/password` and `…/apikey`) need an administrator and no password. Up to 3.5 both calls took the token alone.
 - Deleting a user revokes all of their tokens. A token of a deleted user answers `401`.
 - New roles, changed grants and a new API key apply immediately.
 
@@ -20,7 +21,7 @@ Changes to a user apply to tokens that were already issued (`mongo` handler):
 
 An API key is a long-lived credential, so the server stores only its SHA-256 (`apiKeyHash` in `mc_users`), like it does for tokens. The consequences:
 
-- `PATCH /auth/profile/apikey` and `PATCH /admin/users/{userId}/apikey` answer the new key **once**. Later `UserProfile.apiKey` (login, `GET /auth/profile`, the admin user routes) is `null`; make a new key when one is lost.
+- `PATCH /auth/profile/apikey` (with the current password) and `PATCH /admin/users/{userId}/apikey` answer the new key **once**. Later `UserProfile.apiKey` (login, `GET /auth/profile`, the admin user routes) is `null`; make a new key when one is lost.
 - A key that an administrator sets when it creates a user is hashed on the way in. Choose a random one: a short key can be guessed from its hash by anyone who can read it. The generated ones have `AUTH_APIKEYLENGTH` characters (32 by default).
 - Keys that an older version stored as plaintext are hashed when the server starts (the log says how many). A key that two users share stays as it is, with a warning, until one of them has another. A plaintext key that arrives later (a restored backup) is accepted and hashed at its first use.
 - The users of `AUTH_USERS` (the static handler) keep their keys in the configuration, as before.

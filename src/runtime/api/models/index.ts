@@ -41,6 +41,7 @@ export * from './CoreVersion';
 export * from './CountRequest';
 export * from './CountResponse';
 export * from './CreateCollectionResponse';
+export * from './CurrentPasswordRequest';
 export * from './DatabaseInfo';
 export * from './DeleteResponse';
 export * from './EmailRequest';

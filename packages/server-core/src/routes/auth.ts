@@ -1,6 +1,6 @@
 import type { H3, H3Event } from 'h3'
 import { findUser } from '../auth/holder'
-import { readLogin, readPasswordUpdate, readProfileUpdate } from '../auth/requests'
+import { readCurrentPassword, readLogin, readOwnPasswordUpdate, readProfileUpdate } from '../auth/requests'
 import type { SessionLoginResult } from '../auth/service'
 import { readCredentials } from '../auth/service'
 import { refreshCookie, refreshTokenOf, sessionInfo, wantsRefreshTokenInBody } from '../auth/sessions'
@@ -175,9 +175,20 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
 
   const mongoHolder = auth.mongoHolder
   if (mongoHolder) {
+    // security review C2: a token or an api key alone keeps an account for whoever has it, so the two calls that would make that last
+    // (a new password, a new api key) need the current password. Its failures count against the login limit, like a login.
+    const confirmPassword = async (event: H3Event, userId: string, currentPassword: string): Promise<void> => {
+      try {
+        await auth.verifyCredentials(userId, currentPassword, false, auth.limiter?.address(event.req))
+      }
+      catch (error) {
+        throw error instanceof MongocampError && error.status === 401 ? new MongocampError('the current password is not valid', 401) : error
+      }
+    }
     app.patch('/auth/profile/password', async (event) => {
       const user = await auth.authenticate(event.req)
-      const password = readPasswordUpdate(await readJson(event))
+      const { password, currentPassword } = readOwnPasswordUpdate(await readJson(event))
+      await confirmPassword(event, user.userId, currentPassword)
       const result = await mongoHolder.updatePassword(user.userId, password)
       if (result.matched) {
         // the other tokens are revoked (the old password may have leaked), the token of this call stays valid
@@ -202,6 +213,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
 
     app.patch('/auth/profile/apikey', async (event) => {
       const user = await auth.authenticate(event.req)
+      await confirmPassword(event, user.userId, readCurrentPassword(await readOptionalJson(event)))
       const { apiKey, user: updated } = await mongoHolder.updateApiKey(user.userId)
       auth.tokens.refreshUserTokens(updated)
       events.publish('user:updateApiKey', { user: user.user, changedUserId: user.userId })

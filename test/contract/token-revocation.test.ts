@@ -30,7 +30,7 @@ describe('token revocation', () => {
       const current = await loginToken(user)
       const other = await loginToken(user)
       expect(await authenticatedStatus(other)).toBe(200)
-      const updated = await apis({ accessToken: current }).authApi.updatePassword({ passwordUpdateRequest: { password: 'password-2' } })
+      const updated = await apis({ accessToken: current }).authApi.updatePassword({ passwordUpdateRequest: { password: 'password-2', currentPassword: user.password } })
       expect(updated.value).toBe(true)
       expect(await authenticatedStatus(current)).toBe(200)
       expect(await authenticatedStatus(other)).toBe(401)

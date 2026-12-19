@@ -56,6 +56,7 @@ docs/CoreVersion.md
 docs/CountRequest.md
 docs/CountResponse.md
 docs/CreateCollectionResponse.md
+docs/CurrentPasswordRequest.md
 docs/DatabaseApi.md
 docs/DatabaseInfo.md
 docs/DeleteResponse.md
@@ -182,6 +183,7 @@ models/CoreVersion.ts
 models/CountRequest.ts
 models/CountResponse.ts
 models/CreateCollectionResponse.ts
+models/CurrentPasswordRequest.ts
 models/DatabaseInfo.ts
 models/DeleteResponse.ts
 models/EmailRequest.ts

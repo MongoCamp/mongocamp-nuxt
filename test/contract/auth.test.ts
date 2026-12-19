@@ -88,7 +88,7 @@ describe('auth', () => {
 
   it('a refresh with an api key does not revoke a token', async () => {
     const token = await loginToken(ownUser)
-    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey()).value
+    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey({ currentPasswordRequest: { currentPassword: ownUser.password } })).value
     const refresh = await apis({ apiKey }).authApi.refreshToken()
     expect(refresh.userProfile.user).toBe(ownUser.user)
     expect((await request('/auth/authenticated', { headers: bearer(token) })).status).toBe(200)
@@ -96,7 +96,7 @@ describe('auth', () => {
 
   it('updates the api key, which logs in through X-AUTH-APIKEY', async () => {
     const token = await loginToken(ownUser)
-    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey()).value
+    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey({ currentPasswordRequest: { currentPassword: ownUser.password } })).value
     expect(apiKey).toMatch(/^[A-Z0-9]{32}$/i)
     const profile = await apis({ accessToken: token }).authApi.userProfile()
     // answered once by the call above; the profile has none (only its hash is stored)
@@ -118,7 +118,7 @@ describe('auth', () => {
 
   it('token claims do not contain the api key, roles or grants', async () => {
     const token = await loginToken(ownUser)
-    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey()).value
+    const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey({ currentPasswordRequest: { currentPassword: ownUser.password } })).value
     const login = await apis().authApi.login({ login: { userId: ownUser.user, password: ownUser.password } })
     const refresh = await apis({ accessToken: login.authToken }).authApi.refreshToken()
     // the profile of the login has no api key (only its hash is stored), and the token itself must not carry it either
@@ -141,9 +141,9 @@ describe('auth', () => {
 
   it('updates the own password', async () => {
     const token = await loginToken(ownUser)
-    expect((await apis({ accessToken: token }).authApi.updatePassword({ passwordUpdateRequest: { password: 'changed-password' } })).value).toBe(true)
+    expect((await apis({ accessToken: token }).authApi.updatePassword({ passwordUpdateRequest: { password: 'changed-password', currentPassword: ownUser.password } })).value).toBe(true)
     expect((await apis().authApi.login({ login: { userId: ownUser.user, password: 'changed-password' } })).userProfile.user).toBe(ownUser.user)
-    await apis({ accessToken: token }).authApi.updatePassword({ passwordUpdateRequest: { password: ownUser.password } })
+    await apis({ accessToken: token }).authApi.updatePassword({ passwordUpdateRequest: { password: ownUser.password, currentPassword: 'changed-password' } })
   })
 
   it('resolves the permissions of an admin for every collection', async () => {

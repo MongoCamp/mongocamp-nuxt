@@ -7,6 +7,7 @@
 Name | Type
 ------------ | -------------
 `password` | string
+`currentPassword` | string
 
 ## Example
 
@@ -16,6 +17,7 @@ import type { PasswordUpdateRequest } from ''
 // TODO: Update the object below with actual values
 const example = {
   "password": null,
+  "currentPassword": null,
 } satisfies PasswordUpdateRequest
 
 console.log(example)

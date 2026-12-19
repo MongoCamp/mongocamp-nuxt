@@ -14,6 +14,17 @@ export function readPasswordUpdate(body: unknown): string {
   return requiredString(asObject(body), 'password')
 }
 
+/** The body of the change of the own password (security review C2): the new password and the current one that proves who asks. */
+export function readOwnPasswordUpdate(body: unknown): { password: string, currentPassword: string } {
+  const object = asObject(body)
+  return { password: requiredString(object, 'password'), currentPassword: requiredString(object, 'currentPassword') }
+}
+
+/** The body of the other call that needs the current password (a new api key). */
+export function readCurrentPassword(body: unknown): string {
+  return requiredString(asObject(body), 'currentPassword')
+}
+
 /** A new user; the password is in plain text. */
 export function readUserInformation(body: unknown): UserInformation {
   const object = asObject(body)

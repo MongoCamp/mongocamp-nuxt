@@ -760,8 +760,10 @@ paths:
       tags:
       - Auth
       summary: Update Password
-      description: Change Password of logged in User. The other tokens of the user
-        are revoked, the bearer token that was used for the call stays valid.
+      description: Change Password of logged in User. Needs the current password
+        (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN).
+        The other tokens of the user are revoked, the bearer token that was used for
+        the call stays valid.
       operationId: updatePassword
       requestBody:
         content:
@@ -818,8 +820,16 @@ paths:
       tags:
       - Auth
       summary: Update ApiKey
-      description: Generate new ApiKey of logged in User
+      description: Generate new ApiKey of logged in User. Needs the current password
+        (400 without it, 401 when it is wrong; wrong ones count against RATE_LIMIT_LOGIN).
+        The key is answered once, only its hash is stored.
       operationId: generateNewApiKey
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CurrentPasswordRequest'
+        required: true
       responses:
         '200':
           description: ''
@@ -10879,6 +10889,19 @@ components:
       - password
       properties:
         password:
+          type: string
+        currentPassword:
+          type: string
+          description: The current password of the logged in user. Required by PATCH
+            /auth/profile/password (400 without it, 401 when it is wrong), not used by
+            the admin route for another user.
+    CurrentPasswordRequest:
+      title: CurrentPasswordRequest
+      type: object
+      required:
+      - currentPassword
+      properties:
+        currentPassword:
           type: string
     PipelineStage:
       title: PipelineStage

@@ -23,6 +23,10 @@ export interface PasswordUpdateRequest {
      * 
      */
     password: string;
+    /**
+     * The current password of the logged in user. Required by PATCH /auth/profile/password (400 without it, 401 when it is wrong), not used by the admin route for another user.
+     */
+    currentPassword?: string;
 }
 
 /**
@@ -44,6 +48,7 @@ export function PasswordUpdateRequestFromJSONTyped(json: any, ignoreDiscriminato
     return {
         
         'password': json['password'],
+        'currentPassword': json['currentPassword'] == null ? undefined : json['currentPassword'],
     };
 }
 
@@ -59,6 +64,7 @@ export function PasswordUpdateRequestToJSONTyped(value?: PasswordUpdateRequest |
     return {
         
         'password': value['password'],
+        'currentPassword': value['currentPassword'],
     };
 }
 
