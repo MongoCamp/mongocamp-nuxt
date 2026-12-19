@@ -9,7 +9,7 @@ import { secretFieldsOf, withoutSecrets } from '../documents/secrets'
 import type { ResolvedBehaviours } from './behaviours'
 import type { MongocampCollectionDefinition } from './declarations'
 import { collectionOf } from './names'
-import { getPath, setPath, stripDocument } from './protect'
+import { getPath, setPath, stripThroughArrays } from './protect'
 import { deniedFieldPaths } from './access'
 import type { UserInformation } from '../auth/model'
 
@@ -121,7 +121,7 @@ export function registerVersioned(context: MongocampContext, own: Set<MongocampC
       const secrets = secretFieldsOf(context.database, collection)
       // 2.10.0: without the fields the user may not read (field rules)
       const hidden = await deniedFieldPaths(context.collections.resolve(context, collection), { user: identity.user, isAdmin: identity.isAdmin === true }, collection, 'read')
-      const stored = hidden.length > 0 ? stripDocument(found, hidden) : found
+      const stored = hidden.length > 0 ? stripThroughArrays(found, hidden) : found
       throw MongocampError.versionConflict(withoutSecrets(documentToJson(stored), secrets), withoutSecrets(stored, secrets))
     }
   }

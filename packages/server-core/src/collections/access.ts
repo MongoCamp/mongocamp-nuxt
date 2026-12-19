@@ -1,5 +1,4 @@
 import type { Document } from 'mongodb'
-import { BSON } from 'mongodb'
 import { isPlainObject } from '../bson/request'
 import type { UserInformation } from '../auth/model'
 import type { MongocampContext } from '../context'
@@ -9,7 +8,7 @@ import { MongocampError } from '../http/errors'
 import { combineScopes } from '../documents/scope'
 import { checkFieldPath } from './behaviours'
 import { collectionOf } from './names'
-import { getPath, setPath } from './protect'
+import { canonicalPath, crossesArray, existsThrough, getPath, reconcileThroughArrays, sameValue, setPath } from './protect'
 import type { MongocampCollectionDefinition } from './declarations'
 
 /**
@@ -242,11 +241,9 @@ function refused(operation: AccessOperation, collection: string): MongocampError
   return MongocampError.forbidden(`the access rules of the collection ${collection} do not allow ${operation === 'read' ? 'reading' : `to ${operation}`} for this user`, ErrorCodes.accessDenied)
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
-  return BSON.EJSON.stringify({ v: a }, { relaxed: false }) === BSON.EJSON.stringify({ v: b }, { relaxed: false })
-}
-
-function overlapping(path: string, rule: string): boolean {
+function overlapping(requested: string, rule: string): boolean {
+  // `lines.0.cost` and `lines.$[].cost` are the field `lines.cost` of the elements of an array
+  const path = canonicalPath(requested)
   return path === rule || path.startsWith(`${rule}.`) || rule.startsWith(`${path}.`)
 }
 
@@ -297,7 +294,7 @@ export function registerAccess(context: MongocampContext, own: Set<MongocampColl
     // field write rules (2.10.0): a document that sets a field the caller may not write is refused, also inside an insertMany or import
     context.interceptors.on('document:beforeInsert', async (event: WriteInterceptorPayloads['document:beforeInsert']) => {
       const denied = await deniedFields(event, 'write')
-      const set = denied.filter(path => event.documents.some(document => getPath(document, path) !== undefined))
+      const set = denied.filter(path => event.documents.some(document => existsThrough(document, path)))
       if (set.length > 0) {
         throw refusedFields(set, event.collectionName)
       }
@@ -312,11 +309,14 @@ export function registerAccess(context: MongocampContext, own: Set<MongocampColl
         return
       }
       const stored = await collectionOf(context.database, event.collectionName).findOne(event.filter, { projection: Object.fromEntries(kept.map(path => [path, 1])), ...(event.session !== undefined ? { session: event.session } : {}) })
-      const changed = notWritable.filter(path => getPath(event.document, path) !== undefined && !sameValue(getPath(event.document, path), stored === null ? undefined : getPath(stored, path)))
+      // a path through an array (`lines.cost`) is compared and put back element by element, by position
+      const throughArray = (path: string) => crossesArray(event.document, path) || (stored !== null && crossesArray(stored, path))
+      const arrayChanged = kept.filter(throughArray).filter(path => reconcileThroughArrays(event.document, stored, path).changed && notWritable.includes(path))
+      const changed = [...notWritable.filter(path => !throughArray(path) && getPath(event.document, path) !== undefined && !sameValue(getPath(event.document, path), stored === null ? undefined : getPath(stored, path))), ...arrayChanged]
       if (changed.length > 0) {
         throw refusedFields(changed, event.collectionName)
       }
-      for (const path of kept) {
+      for (const path of kept.filter(entry => !throughArray(entry))) {
         const value = stored === null ? undefined : getPath(stored, path)
         if (getPath(event.document, path) === undefined && value !== undefined) {
           setPath(event.document, path, value)

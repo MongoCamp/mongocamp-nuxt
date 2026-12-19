@@ -66,6 +66,16 @@ To stop values being guessed by probing, the following are refused with `403` (c
 
 The history of a document (`…/history`) answers `before` and `after` without the hidden fields (3.0).
 
+### Fields of the elements of an array
+
+A rule on a path through an array of objects, such as `'lines.cost': { read: ['hr'], write: ['hr'] }` for `lines: [{ name, cost }]`, holds for **every element**, and the paths that name one element (`lines.0.cost`, `lines.$[].cost`, `lines.$[x].cost`, `lines.$.cost`) are the same field:
+
+- `read` removes the field from every element in all answers (also an export, a webhook payload and the `current` document of a `409`), and a filter, sort or projection on `lines.0.cost` is refused like one on `lines.cost`;
+- `write` refuses an insert, an update (`$set`, `$inc`, `$unset`, `$rename`, ... on an element path or on `lines` as a whole) and a replace that sets or changes the field in an element;
+- a **replace** by a caller who may not read the field does not send it, and the stored values are put back **by position** (the first element keeps the first stored value). A replace that sends a different value, a value in a new element, or leaves out an element that held one is refused with `403`; a new element without the field is fine, and so is sending the stored value again.
+
+Up to 3.5 these rules were not applied to the elements of an array: the values were answered, `lines.0.cost` could be filtered by and `lines.0.cost` could be written.
+
 ### Aggregations that read other collections (3.0)
 
 `$lookup` and `$unionWith` read their collection with the rules of that collection for the caller: its `read` scope (owner, tenant, access rules, soft delete, drafts) comes first in the stage's pipeline, its hidden fields and the secrets of the users collection are removed. `$graphLookup` into a collection with a scope or hidden fields answers `403` (it cannot take a pipeline).

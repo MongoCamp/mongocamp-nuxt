@@ -1,4 +1,5 @@
 import type { Document } from 'mongodb'
+import { BSON, Double, Int32, Long } from 'mongodb'
 import { isPlainObject } from '../bson/request'
 import type { MongocampContext } from '../context'
 import type { WriteInterceptorPayloads } from '../events/interceptors'
@@ -25,7 +26,170 @@ export function guardedPaths(behaviours: ResolvedBehaviours): { system: string[]
 }
 
 function isAtOrBelow(path: string, guarded: string): boolean {
-  return path === guarded || path.startsWith(`${guarded}.`)
+  const canonical = canonicalPath(path)
+  return canonical === guarded || canonical.startsWith(`${guarded}.`)
+}
+
+/** A segment of a path that names a position in an array: `0`, `$`, `$[]`, `$[name]`. */
+const positionSegment = /^(?:\d+|\$|\$\[[\w-]*\])$/
+
+/**
+ * The path without the positions of arrays: `lines.0.cost`, `lines.$[].cost` and `lines.cost` name the same field of the elements (security
+ * review: a rule on `lines.cost` must hold for the paths of one element too). The first segment is a field of the document and stays.
+ */
+export function canonicalPath(path: string): string {
+  const [first, ...rest] = path.split('.')
+  return [first, ...rest.filter(segment => !positionSegment.test(segment))].join('.')
+}
+
+function cloneValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(cloneValue)
+  }
+  return isPlainObject(value) ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cloneValue(entry)])) : value
+}
+
+function removeThrough(value: unknown, segments: readonly string[]): void {
+  if (Array.isArray(value)) {
+    value.forEach(entry => removeThrough(entry, segments))
+    return
+  }
+  const [key, ...rest] = segments
+  if (!isPlainObject(value) || key === undefined) {
+    return
+  }
+  if (rest.length === 0) {
+    Reflect.deleteProperty(value, key)
+  }
+  else if (key in value) {
+    removeThrough(value[key], rest)
+  }
+}
+
+/**
+ * A copy of a document without the paths, also in the elements of arrays (`lines.cost` is removed from every element of `lines`): the
+ * fields a user may not read. Objects and arrays are copied, so the stored document is not changed.
+ */
+export function stripThroughArrays(document: Document, paths: readonly string[]): Document {
+  const copy = cloneValue(document) as Document
+  for (const path of paths) {
+    removeThrough(copy, path.split('.'))
+  }
+  return copy
+}
+
+function existsAt(value: unknown, segments: readonly string[]): boolean {
+  if (segments.length === 0) {
+    return value !== undefined
+  }
+  if (Array.isArray(value)) {
+    return value.some(entry => existsAt(entry, segments))
+  }
+  const [key, ...rest] = segments
+  return isPlainObject(value) && key! in value && existsAt(value[key!], rest)
+}
+
+/** True when the document has a value at the path, in any element of the arrays on the way. */
+export function existsThrough(document: Document, path: string): boolean {
+  return existsAt(document, path.split('.'))
+}
+
+/** True when the path goes through an array of the document (`lines.cost` where `lines` is an array). */
+export function crossesArray(document: Document, path: string): boolean {
+  let current: unknown = document
+  for (const segment of path.split('.')) {
+    if (Array.isArray(current)) {
+      return true
+    }
+    if (!isPlainObject(current)) {
+      return false
+    }
+    current = current[segment]
+  }
+  return false
+}
+
+function numberOf(value: unknown): number | bigint | undefined {
+  if (typeof value === 'number') {
+    return value
+  }
+  if (value instanceof Long) {
+    return value.toBigInt()
+  }
+  return value instanceof Int32 || value instanceof Double ? value.valueOf() : undefined
+}
+
+/**
+ * Whether two values are the same one. A number is the same number in every BSON type: the numbers of a request are decoded as `Long`, the
+ * stored ones are read back as numbers, and `5` sent again is no change of a field (a large integer is compared exactly, not as a double).
+ */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b
+  }
+  const x = numberOf(a)
+  const y = numberOf(b)
+  if (x !== undefined || y !== undefined) {
+    if (x === undefined || y === undefined) {
+      return false
+    }
+    if (typeof x === typeof y) {
+      return x === y || (Number.isNaN(x) && Number.isNaN(y))
+    }
+    const [big, small] = typeof x === 'bigint' ? [x, y as number] : [y as bigint, x as number]
+    return Number.isInteger(small) && BigInt(small) === big
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((entry, index) => sameValue(entry, b[index]))
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const keys = Object.keys(a)
+    return keys.length === Object.keys(b).length && keys.every(key => key in b && sameValue(a[key], b[key]))
+  }
+  return BSON.EJSON.stringify({ v: a }, { relaxed: false }) === BSON.EJSON.stringify({ v: b }, { relaxed: false })
+}
+
+function reconcile(next: unknown, prev: unknown, segments: readonly string[]): boolean {
+  if (Array.isArray(next) || Array.isArray(prev)) {
+    const after = Array.isArray(next) ? next : []
+    const before = Array.isArray(prev) ? prev : []
+    let changed = false
+    for (let index = 0; index < Math.max(after.length, before.length); index++) {
+      // an element that is gone took its value with it
+      changed = (index >= after.length ? existsAt(before[index], segments) : reconcile(after[index], before[index], segments)) || changed
+    }
+    return changed
+  }
+  const [key, ...rest] = segments
+  if (!isPlainObject(next) || key === undefined) {
+    return existsAt(prev, segments)
+  }
+  const old = isPlainObject(prev) ? prev[key] : undefined
+  if (rest.length === 0) {
+    if (next[key] === undefined) {
+      if (old !== undefined) {
+        next[key] = old
+      }
+      return false
+    }
+    return old === undefined || !sameValue(next[key], old)
+  }
+  if (next[key] === undefined) {
+    if (!existsAt(old, rest)) {
+      return false
+    }
+    next[key] = Array.isArray(old) ? [] : {}
+  }
+  return reconcile(next[key], old, rest)
+}
+
+/**
+ * For a replace of a document with a rule on a path through arrays (`lines.cost`): the stored values are put back into the elements that
+ * lack them, matched by position (a user who may not read the field does not send it), and `changed` tells whether the new document sets a
+ * different value, adds one in a new element or drops an element that held one.
+ */
+export function reconcileThroughArrays(next: Document, prev: Document | null, path: string): { changed: boolean } {
+  return { changed: reconcile(next, prev ?? undefined, path.split('.')) }
 }
 
 /** The value at a dot path, undefined when a part is missing. */
@@ -100,8 +264,7 @@ export function stripUpdate(update: Document, guarded: readonly string[], system
     // the paths that only `$set` may write: the guarded ones, and (when they are kept) the change fields of a behaviour
     const refused = (path: string): boolean => guarded.some(entry => isAtOrBelow(path, entry)) || (operator !== '$set' && setOnly.some(entry => isAtOrBelow(path, entry)))
     // a path above a guarded one: written as a whole it would write the guarded field too
-    const aboveGuarded = (path: string): boolean => system.some(entry => entry.startsWith(`${path}.`)) || guarded.some(entry => entry.startsWith(`${path}.`))
-      || (operator !== '$set' && setOnly.some(entry => entry.startsWith(`${path}.`)))
+    const aboveGuarded = (path: string): boolean => [system, guarded, ...(operator !== '$set' ? [setOnly] : [])].some(list => list.some(entry => entry.startsWith(`${canonicalPath(path)}.`)))
     for (const [path, value] of Object.entries(fields)) {
       if (refused(path)) {
         continue

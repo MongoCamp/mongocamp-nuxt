@@ -3,7 +3,7 @@ import type { AuthorizedUser } from '../auth/model'
 import { actingIdentity } from '../auth/model'
 import { deniedFieldPaths } from '../collections/access'
 import { DraftPaths } from '../collections/drafts'
-import { stripDocument } from '../collections/protect'
+import { canonicalPath, stripThroughArrays } from '../collections/protect'
 import type { MongocampContext } from '../context'
 import { ErrorCodes } from '../http/error-codes'
 import { MongocampError } from '../http/errors'
@@ -31,7 +31,9 @@ export function hiddenPaths(context: Pick<MongocampContext, 'collections' | 'dat
 }
 
 /** A path and a hidden path overlap: the same field, a field inside it, or an object that contains it. */
-export function overlaps(path: string, hidden: string): boolean {
+export function overlaps(requested: string, hidden: string): boolean {
+  // `lines.0.cost` and `lines.$[].cost` name the field `lines.cost` of the elements of an array
+  const path = canonicalPath(requested)
   return path === hidden || path.startsWith(`${hidden}.`) || hidden.startsWith(`${path}.`)
 }
 
@@ -125,5 +127,5 @@ export function refuseHiddenReferences(hidden: readonly string[], ...values: unk
 
 /** The document without the hidden paths (a copy where a path goes through it); the same document without hidden paths. */
 export function withoutHidden<T extends Document>(document: T, hidden: readonly string[]): T {
-  return hidden.length === 0 ? document : stripDocument(document, hidden) as T
+  return hidden.length === 0 ? document : stripThroughArrays(document, hidden) as T
 }

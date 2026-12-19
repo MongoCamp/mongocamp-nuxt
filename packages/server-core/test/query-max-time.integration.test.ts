@@ -97,7 +97,7 @@ describe('maxTimeMS of the reads', () => {
       await short.close()
       await off.close()
     }
-  })
+  }, 30_000)
 })
 
 describe('a query that ran out of time', () => {

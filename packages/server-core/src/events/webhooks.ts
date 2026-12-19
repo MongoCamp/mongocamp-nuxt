@@ -11,7 +11,7 @@ import { ConfigKeys } from '../config/definitions'
 import type { MongocampContext } from '../context'
 import { DraftPaths } from '../collections/drafts'
 import { collectionOf } from '../collections/names'
-import { stripDocument } from '../collections/protect'
+import { stripThroughArrays } from '../collections/protect'
 import { secretFieldsOf, withoutSecrets } from '../documents/secrets'
 import type { MongocampFeature } from '../features'
 import type { EventName } from './bus'
@@ -369,7 +369,7 @@ export class Webhooks {
     const hidden = [...ruled, ...(declared?.behaviours.drafts !== undefined ? DraftPaths : [])]
     const secrets = secretFieldsOf(this.context.database, collection)
     const stored = await collectionOf(this.context.database, collection).find({ _id: { $in: ids } } as Document).toArray()
-    return stored.map(document => documentToJson(withoutSecrets(hidden.length > 0 ? stripDocument(document, hidden) as Document : document, secrets), 'relaxed'))
+    return stored.map(document => documentToJson(withoutSecrets(hidden.length > 0 ? stripThroughArrays(document, hidden) as Document : document, secrets), 'relaxed'))
   }
 
   /** The answer time of a webhook: its own `timeoutMs` within the bounds, else `WEBHOOKS_TIMEOUT`. */
