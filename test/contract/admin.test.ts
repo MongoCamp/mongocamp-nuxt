@@ -64,7 +64,8 @@ describe('admin routes as admin', () => {
   it('updates the api key of a user', async () => {
     const apiKey = await admin().generateNewApiKeyForUser({ userId })
     expect(apiKey.value.trim()).not.toBe('')
-    expect((await admin().getUser({ userId })).apiKey).toBe(apiKey.value)
+    // stored as a hash since the api keys are (security review C1): the key is answered once, here
+    expect((await admin().getUser({ userId })).apiKey ?? null).toBeNull()
   })
 
   it('answers 404 for a user that does not exist', async () => {

@@ -99,7 +99,8 @@ describe('auth', () => {
     const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey()).value
     expect(apiKey).toMatch(/^[A-Z0-9]{32}$/i)
     const profile = await apis({ accessToken: token }).authApi.userProfile()
-    expect(profile.apiKey).toBe(apiKey)
+    // answered once by the call above; the profile has none (only its hash is stored)
+    expect(profile.apiKey ?? null).toBeNull()
     expect((await apis({ apiKey }).authApi.userProfile()).user).toBe(ownUser.user)
     const invalid = await request('/auth/profile', { headers: { 'X-AUTH-APIKEY': 'not-a-key' } })
     expect(invalid.status).toBe(401)
@@ -120,8 +121,8 @@ describe('auth', () => {
     const apiKey = (await apis({ accessToken: token }).authApi.generateNewApiKey()).value
     const login = await apis().authApi.login({ login: { userId: ownUser.user, password: ownUser.password } })
     const refresh = await apis({ accessToken: login.authToken }).authApi.refreshToken()
-    // the owner of the token still gets the api key in the response, only the token itself must not carry it
-    expect(login.userProfile.apiKey).toBe(apiKey)
+    // the profile of the login has no api key (only its hash is stored), and the token itself must not carry it either
+    expect(login.userProfile.apiKey ?? null).toBeNull()
     for (const authToken of [login.authToken, refresh.authToken]) {
       const payload = payloadOf(authToken)
       expect(payload).not.toContain('apiKey')

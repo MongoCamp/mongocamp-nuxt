@@ -49,7 +49,7 @@ describe('users and grants', () => {
 })
 
 describe.runIf(isInProcess())('api keys in mc_users reads (USERS_READ_HIDE_API_KEY, 2.6.0; default true in 3.0.0)', () => {
-  it('leaves apiKey out by default, answers it with USERS_READ_HIDE_API_KEY=false, the admin routes keep it', async () => {
+  it('leaves apiKey out by default, answers it (null: only the hash is stored) with USERS_READ_HIDE_API_KEY=false, never the hash', async () => {
     const userId = `apikey_user_${suffix}`
     expect((await call(adminToken, 'PUT', '/admin/users', { userId, password: 'apikey-password', roles: [] })).status).toBe(200)
     const generated = await call(adminToken, 'PATCH', `/admin/users/${userId}/apikey`)
@@ -62,7 +62,9 @@ describe.runIf(isInProcess())('api keys in mc_users reads (USERS_READ_HIDE_API_K
       try {
         const token = await loginToken(undefined, legacy.baseUrl)
         const listed = await (await request(documentsPath('mc_users', `?filter=${filter}`), { headers: bearer(token) }, legacy.baseUrl)).json() as Array<Record<string, unknown>>
-        expect(listed[0]).toHaveProperty('apiKey')
+        expect(listed[0]).toHaveProperty('apiKey', null)
+        expect(listed[0]).not.toHaveProperty('apiKeyHash')
+        expect(JSON.stringify(listed)).not.toContain(String(generated.body.value))
       }
       finally {
         await legacy.close()
@@ -84,7 +86,9 @@ describe.runIf(isInProcess())('api keys in mc_users reads (USERS_READ_HIDE_API_K
         expect(aggregated.status).toBe(200)
         expect(((await aggregated.json()) as Array<Record<string, unknown>>).every(row => row.key === undefined)).toBe(true)
         const admin = await (await request(`/admin/users/${userId}`, { headers: bearer(token) }, server.baseUrl)).json() as Record<string, unknown>
-        expect(admin.apiKey).toBe(generated.body.value)
+        expect(admin.apiKey).toBeNull()
+        // the key works through its hash
+        expect((await request('/auth/profile', { headers: { 'X-AUTH-APIKEY': String(generated.body.value) } }, server.baseUrl)).status).toBe(200)
       }
       finally {
         await server.close()
