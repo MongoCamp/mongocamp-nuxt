@@ -1,6 +1,54 @@
 # Changelog
 
 
+## v3.6.0
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.5.0...v3.6.0)
+
+### 🚀 Enhancements
+
+- **auth:** ⚠️  Store api keys as a hash ([11463d0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/11463d0))
+
+### 🩹 Fixes
+
+- **collections:** Guard rename targets and nested protected parents in updates ([08b7584](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/08b7584))
+- **mcp:** Apply BODY_MAX_BYTES to the mcp endpoint ([b38b34f](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/b38b34f))
+- **auth:** Key the stored magic-link code hash with AUTH_SECRET ([5d2b525](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/5d2b525))
+- **server:** ⚠️  Let a passed token win over the module api key ([2ee62ef](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/2ee62ef))
+- **server:** ⚠️  Make the system user a value, not the text 'system' ([4b10cc0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/4b10cc0))
+- **auth:** ⚠️  Require the current password for a new password and api key ([6c26d7b](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/6c26d7b))
+- **auth:** ⚠️  Refuse disabled users when acting, search as text and keep backup retention to backup ids ([b5f6e37](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/b5f6e37))
+- **auth:** Bound token revalidation, tokens per user and event old values ([a1ffd62](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/a1ffd62))
+- **mcp:** Scope the write tools, hint every tool, hide error text and check the origin ([d779638](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/d779638))
+- **auth:** Equalize login timing, limit query time, pin the docs bundle and set the admin password ([fe104a1](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/fe104a1))
+- **collections:** Keep the validator of a collection that a copy replaces ([ebf9fe9](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/ebf9fe9))
+- **access:** ⚠️  Apply field rules to the elements of arrays ([d7a0a2d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/d7a0a2d))
+- **bench:** Keep the token-cache benchmark running with the per-user token cap ([fa67383](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/fa67383))
+
+### 📖 Documentation
+
+- Add choose-when sections to the Mongoose guide and fix the refresh default ([79fe088](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/79fe088))
+- **migration:** Add the migration guide to 3.6 ([be69f44](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/be69f44))
+- **features:** Add the 3.6 section to features by version ([eb01858](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/eb01858))
+
+### ✅ Tests
+
+- **auth:** Follow hashed api keys in the contract suite ([42cad1d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/42cad1d))
+- **auth:** Pin that the token cap counts in the database only when it is on ([eb2e692](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/eb2e692))
+
+#### ⚠️ Breaking Changes
+
+- **auth:** ⚠️  Store api keys as a hash ([11463d0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/11463d0))
+- **server:** ⚠️  Let a passed token win over the module api key ([2ee62ef](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/2ee62ef))
+- **server:** ⚠️  Make the system user a value, not the text 'system' ([4b10cc0](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/4b10cc0))
+- **auth:** ⚠️  Require the current password for a new password and api key ([6c26d7b](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/6c26d7b))
+- **auth:** ⚠️  Refuse disabled users when acting, search as text and keep backup retention to backup ids ([b5f6e37](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/b5f6e37))
+- **access:** ⚠️  Apply field rules to the elements of arrays ([d7a0a2d](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/d7a0a2d))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.5.0
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.4.0...v3.5.0)
