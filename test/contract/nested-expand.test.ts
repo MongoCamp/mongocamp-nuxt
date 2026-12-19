@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import type { ServerExpanded } from '@sfxcode/mongocamp-server-core'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, startExtraServer, withDatabase } from './setup/target'
@@ -97,7 +97,7 @@ describe.runIf(isInProcess())('nested expand', () => {
     expectTypeOf<Expanded['customerId']>().toEqualTypeOf<Customer | null>()
     // without known references the result stays the document type (as before 2.10)
     expectTypeOf<ServerExpanded<Order, Record<string, string>, 'customerId', Record<never, never>>>().toEqualTypeOf<Order>()
-    const orders = server.core.collection<Order, Order, { customerId: 'customers' }, { customers: Customer }>(names.orders, { user: 'system' })
+    const orders = server.core.collection<Order, Order, { customerId: 'customers' }, { customers: Customer }>(names.orders, { user: SystemUser })
     const [order] = await orders.find({ expand: ['customerId.companyId'] })
     expect(order!.customerId!.name).toBe('Ada')
   })

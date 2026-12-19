@@ -20,7 +20,7 @@ The comparison is based on Mongoose 9 (latest 9.13.6 on 2026-12-17, requires Nod
 | per-document access in your own routes | `owner: true`: only the creator writes, reads `'own'`, `'all'` or your function; foreign documents answer `404` |
 | `index: true`, `unique: true`, `schema.index({ a: 1, b: -1 })` | `indexes: ['a', ['a', '-b'], { fields: { number: 1 }, unique: true }]`, created at the start; unique indexes respect soft delete |
 | `ref: 'Customer'` + `.populate('customer')` | `refs: { customerId: 'customers' }` + `find({ expand: ['customerId'] })`: typed, one query per field and page, with the reader's rights on the customers |
-| `Model` in server code | `useMongocampServerCollection('orders', { user: event })`: the same rules as the API for the caller, or `'system'` for jobs |
+| `Model` in server code | `useMongocampServerCollection('orders', { user: event })`: the same rules as the API for the caller, or `MongocampSystemUser` for jobs |
 | `Model.watch()` on the server | `useMongocampLive('orders')`: a live list in the browser, polling without a replica set |
 | `Model.find()` in a route you write | `useMongocampCollection('orders').find({ filter: 'status:open' })` from the component, with users, roles and grants of the server |
 

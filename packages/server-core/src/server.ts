@@ -135,7 +135,7 @@ export interface MongocampServer {
   use: (feature: MongocampFeature) => Promise<void>
   /**
    * The documents of a collection for a user in server code (2.4.0): the same grants, scope, validation, behaviours and events as the API.
-   * `user`: an id, an authorized user, a request (its credentials) or `'system'`.
+   * `user`: an id, an authorized user, a request (its credentials); `SystemUser` is the administrator of server code.
    */
   collection: <T = Record<string, unknown>, I = T, Refs = Record<string, string>, Collections = Record<never, never>>(name: string, options: ServerCollectionOptions) => ServerCollection<T, I, Refs, Collections>
   /**

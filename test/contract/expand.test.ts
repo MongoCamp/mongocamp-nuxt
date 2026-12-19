@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, startExtraServer, withDatabase } from './setup/target'
@@ -55,17 +55,17 @@ describe.runIf(isInProcess())('expand', () => {
     }
     aliceToken = await loginToken(alice, server.baseUrl)
 
-    const insert = async (collection: string, user: string, document: Record<string, unknown>) => (await server.core.collection(collection, { user }).insert(document)).insertedIds![0]!
+    const insert = async (collection: string, user: string | typeof SystemUser, document: Record<string, unknown>) => (await server.core.collection(collection, { user }).insert(document)).insertedIds![0]!
     ids.ada = new ObjectId(await insert(customers, alice.user, { name: 'Ada' }))
     ids.gone = new ObjectId(await insert(customers, alice.user, { name: 'Gone' }))
     ids.bobs = new ObjectId(await insert(customers, bob.user, { name: 'Bobs customer' }))
-    ids.red = new ObjectId(await insert(tags, 'system', { label: 'red' }))
-    ids.blue = new ObjectId(await insert(tags, 'system', { label: 'blue' }))
-    ids.secret = new ObjectId(await insert(vault, 'system', { code: 'top secret' }))
+    ids.red = new ObjectId(await insert(tags, SystemUser, { label: 'red' }))
+    ids.blue = new ObjectId(await insert(tags, SystemUser, { label: 'blue' }))
+    ids.secret = new ObjectId(await insert(vault, SystemUser, { code: 'top secret' }))
     await server.core.collection(customers, { user: alice.user }).remove(ids.gone)
     const admin = await withDatabase(db => db.collection('mc_users').findOne({ userId: 'admin' }))
     ids.admin = admin!._id as ObjectId
-    await server.core.collection(orders, { user: 'system' }).insertMany([
+    await server.core.collection(orders, { user: SystemUser }).insertMany([
       { number: 1, customerId: ids.ada, tagIds: [ids.blue, new ObjectId(), ids.red], vaultId: ids.secret, userId: ids.admin },
       { number: 2, customerId: ids.gone },
       { number: 3, customerId: ids.bobs },
@@ -141,7 +141,7 @@ describe.runIf(isInProcess())('expand', () => {
     expect((await exported.text()).trim().split('\n').filter(line => !line.includes('$end'))).toHaveLength(1)
     const aggregated = JSON.parse((await post(adminToken, `${orders}/aggregate`, { pipeline: [{ stage: 'count', value: 'n' }], filter: `customerId:${ada}` })).text)
     expect(aggregated).toEqual([{ n: 1 }])
-    const served = await server.core.collection(orders, { user: 'system' }).count(`customerId:${ada}`)
+    const served = await server.core.collection(orders, { user: SystemUser }).count(`customerId:${ada}`)
     expect(served).toBe(1)
   })
 

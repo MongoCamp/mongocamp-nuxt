@@ -231,7 +231,7 @@ The server returns documents as relaxed MongoDB Extended JSON: `{"_id": {"$oid":
 | `useMongocampApi(event, token?)`               | Builds authenticated API clients using the module's `apiKey`, or the given `token` as a fallback. With the embedded server the calls are answered in-process. |
 | `useMongocampCore()`                           | The embedded server (`server.enabled` only) in server routes; plugins get it on the hook `mongocamp:ready`. |
 | `useMongocampServerApi(url, key?, token?)`     | Lower-level factory when you need to authenticate against a different URL/credential explicitly. |
-| `useMongocampServerCollection(name, { user })` | Typed documents of a collection in server code with the rules of the API (grants, scope, validation, behaviours, events) for the event's caller, a user id or `'system'` (2.4, embedded server). |
+| `useMongocampServerCollection(name, { user })` | Typed documents of a collection in server code with the rules of the API (grants, scope, validation, behaviours, events) for the event's caller, a user id or `MongocampSystemUser` (2.4, embedded server). |
 
 ```ts
 // server/api/mongocamp/users.ts

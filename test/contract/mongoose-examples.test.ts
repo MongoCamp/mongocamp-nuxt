@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import type { InferDocument } from '@sfxcode/mongocamp-server-core'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import ordersExample from '../../docs/snippets/mongoose/orders'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
@@ -141,8 +141,8 @@ describe.runIf(isInProcess())('the indexes and relations example', () => {
   })
 
   it('inserts in server code and expands the customer on the client route', async () => {
-    const system = server.core.collection(name, { user: 'system' })
-    const customerId = new ObjectId((await server.core.collection(customersName, { user: 'system' }).insert({ name: 'Ada' })).insertedIds![0]!)
+    const system = server.core.collection(name, { user: SystemUser })
+    const customerId = new ObjectId((await server.core.collection(customersName, { user: SystemUser }).insert({ name: 'Ada' })).insertedIds![0]!)
     await system.insert({ number: 1, customerId })
     await expect(system.insert({ number: 1, customerId })).rejects.toThrow()
     const response = await fetch(`${server.baseUrl}/mongodb/collections/${name}/documents?expand=customerId`, { headers: bearer(token) })

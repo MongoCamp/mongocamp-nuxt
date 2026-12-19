@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, startExtraServer, withDatabase } from './setup/target'
@@ -75,7 +75,7 @@ describe.runIf(isInProcess())('behaviour search', () => {
   })
 
   it('searches in server code', async () => {
-    const found = await server.core.collection<{ title: string }>(articles, { user: 'system' }).find({ q: 'basil' })
+    const found = await server.core.collection<{ title: string }>(articles, { user: SystemUser }).find({ q: 'basil' })
     expect(found.map(document => document.title)).toEqual(['Gardening'])
   })
 

@@ -61,9 +61,9 @@ export default defineHandler(async (event) => {
 | the event | the caller of the request (its token, API key or basic auth); `401` without credentials |
 | a user id (`'ops'`) | that user with its roles |
 | an `AuthorizedUser` | that user |
-| `'system'` | an administrator: every grant, no owner rule. For jobs, seeds and plugins. |
+| `MongocampSystemUser` | an administrator: every grant, no owner rule. For jobs, seeds and plugins. It is a value: the text `'system'` is the id of a user like any other (up to 3.5 it was the administrator, so request data passed as the id could give one to a caller). |
 
-`keepTimestamps: true` (2.8.0) makes updates and replaces keep the `updatedAt` / `updatedBy` they send, on collections with [`timestamps.preserveOnUpdate`](/server/declared-collections#timestamps) and for administrators (or `'system'`) — maintenance writes of jobs and scripts: `useMongocampServerCollection('notes', { user: 'system', keepTimestamps: true })`.
+`keepTimestamps: true` (2.8.0) makes updates and replaces keep the `updatedAt` / `updatedBy` they send, on collections with [`timestamps.preserveOnUpdate`](/server/declared-collections#timestamps) and for administrators (or `MongocampSystemUser`) — maintenance writes of jobs and scripts: `useMongocampServerCollection('notes', { user: MongocampSystemUser, keepTimestamps: true })`.
 
 | Method | |
 | --- | --- |

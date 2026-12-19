@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, documentsPath } from './setup/http'
 import { bearer, isInProcess, loginToken, request, startExtraServer } from './setup/target'
+import { SystemUser } from '@sfxcode/mongocamp-server-core'
 
 // 2.5.0 (plan 06): FILTER_OPERATORS_DENIED ($where, $function, $accumulator by default) in every filter, projection and update of a client
 // given as JSON (export and the GET routes take Lucene filters, which cannot express them)
@@ -58,8 +59,8 @@ describe('denied operators in client filters', () => {
   it.runIf(isInProcess())('applies to the server collection too, also for the system user', async () => {
     const server = await startExtraServer({})
     try {
-      await expect(server.core.collection(collection, { user: 'system' }).find({ filter: where })).rejects.toMatchObject({ status: 403, code: 4031 })
-      await expect(server.core.collection(collection, { user: 'system' }).updateMany(where, { a: 1 })).rejects.toMatchObject({ status: 403, code: 4031 })
+      await expect(server.core.collection(collection, { user: SystemUser }).find({ filter: where })).rejects.toMatchObject({ status: 403, code: 4031 })
+      await expect(server.core.collection(collection, { user: SystemUser }).updateMany(where, { a: 1 })).rejects.toMatchObject({ status: 403, code: 4031 })
     }
     finally {
       await server.close()

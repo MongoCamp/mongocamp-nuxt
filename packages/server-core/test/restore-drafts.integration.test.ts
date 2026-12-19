@@ -2,7 +2,7 @@ import { MongoClient, ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 import type { InferDocument } from '../src'
-import { defineMongocampCollection } from '../src'
+import { defineMongocampCollection, SystemUser } from '../src'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
 
@@ -58,7 +58,7 @@ describe.runIf(await reachable())('restore from the audit history', () => {
   const historyOf = async (id: ObjectId) => {
     // the audit is written after the answer (events)
     await new Promise(resolve => setTimeout(resolve, 100))
-    return (await server.core.collection('notes', { user: 'system' }).history(id)) as Array<{ _id: ObjectId, operation: string, after?: Note, restoredFrom?: ObjectId }>
+    return (await server.core.collection('notes', { user: SystemUser }).history(id)) as Array<{ _id: ObjectId, operation: string, after?: Note, restoredFrom?: ObjectId }>
   }
 
   it('puts a document back after three updates, as a new version, audited as restore', async () => {
@@ -200,7 +200,7 @@ describe.runIf(await reachable())('drafts', () => {
     const id = insertedIds![0]!
     await editor.publish(id)
     await new Promise(resolve => setTimeout(resolve, 100))
-    const history = await server.core.collection('articles', { user: 'system' }).history(id) as Array<{ operation: string }>
+    const history = await server.core.collection('articles', { user: SystemUser }).history(id) as Array<{ operation: string }>
     expect(history.map(record => record.operation)).toEqual(['publish', 'insert'])
     await editor.remove(id)
     const rita = await server.as('rita')

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { MongoClient, ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import type { ExtraServer } from './setup/target'
 import { isInProcess, startExtraServer } from './setup/target'
 
@@ -51,11 +51,11 @@ describe.runIf(isInProcess() && replicaSetUrl !== undefined)('transactions (repl
   it('commits several writes, with behaviours, and publishes the events after the commit', async () => {
     events.length = 0
     const result = await server.core.transaction(async (tx) => {
-      const book = await tx.collection<{ _id: ObjectId, count: number, _v: number }>(stock, { user: 'system' }).find({ filter: { item: 'book' } })
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'book', qty: 1 })
-      await tx.collection(stock, { user: 'system' }).update(book[0]!, { count: book[0]!.count - 1 })
+      const book = await tx.collection<{ _id: ObjectId, count: number, _v: number }>(stock, { user: SystemUser }).find({ filter: { item: 'book' } })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'book', qty: 1 })
+      await tx.collection(stock, { user: SystemUser }).update(book[0]!, { count: book[0]!.count - 1 })
       // reads inside the transaction see its own writes
-      expect(await tx.collection(orders, { user: 'system' }).count({ item: 'book' })).toBe(1)
+      expect(await tx.collection(orders, { user: SystemUser }).count({ item: 'book' })).toBe(1)
       expect(events).toEqual([])
       return 'done'
     })
@@ -70,10 +70,10 @@ describe.runIf(isInProcess() && replicaSetUrl !== undefined)('transactions (repl
   it('rolls everything back when the body throws, and publishes nothing', async () => {
     events.length = 0
     await expect(server.core.transaction(async (tx) => {
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'pen', qty: 2 })
-      await tx.collection(stock, { user: 'system' }).updateMany({ item: 'book' }, { count: 0 })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'pen', qty: 2 })
+      await tx.collection(stock, { user: SystemUser }).updateMany({ item: 'book' }, { count: 0 })
       // refused by the schema (qty min 1): the whole transaction is aborted
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'pen', qty: 0 })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'pen', qty: 0 })
     })).rejects.toMatchObject({ status: 400 })
     expect(await count(orders, { item: 'pen' })).toBe(0)
     expect(await count(stock, { count: 0 })).toBe(0)

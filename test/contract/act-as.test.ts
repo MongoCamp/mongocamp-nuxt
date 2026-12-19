@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { ActAsHeader, collections, defineMongocampCollection, KeepTimestampsHeader } from '@sfxcode/mongocamp-server-core'
+import { ActAsHeader, collections, defineMongocampCollection, KeepTimestampsHeader, SystemUser } from '@sfxcode/mongocamp-server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, startExtraServer, withDatabase } from './setup/target'
@@ -268,11 +268,11 @@ describe.runIf(isInProcess())('act as a user', () => {
   it('keeps the sent change fields in server code with the option keepTimestamps (2.8.0)', async () => {
     const id = await insertAs(alice.user, maintained, { text: 'server-code' })
     const before = (await stored(maintained, id))!.metaData as Record<string, unknown>
-    const keeping = server.core.collection(maintained, { user: 'system', keepTimestamps: true })
+    const keeping = server.core.collection(maintained, { user: SystemUser, keepTimestamps: true })
     expect((await keeping.update(id, { text: 'kept', metaData: { updated: before.updated, updatedBy: 'job:nightly' } })).modifiedCount).toBe(1)
     expect((await stored(maintained, id))!.metaData).toMatchObject({ updated: before.updated, updatedBy: 'job:nightly' })
     // without the option the system user stamps as usual
-    await server.core.collection(maintained, { user: 'system' }).update(id, { text: 'stamped', metaData: { updatedBy: 'job:nightly' } })
+    await server.core.collection(maintained, { user: SystemUser }).update(id, { text: 'stamped', metaData: { updatedBy: 'job:nightly' } })
     expect(((await stored(maintained, id))!.metaData as Record<string, unknown>).updatedBy).toBe('system')
   })
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { migrations, seeds } from '@sfxcode/mongocamp-server-core'
+import { migrations, seeds, SystemUser } from '@sfxcode/mongocamp-server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { isInProcess } from './setup/target'
@@ -43,7 +43,7 @@ describe.runIf(isInProcess())('migrations and seeds', () => {
     const run = await server.call(await server.token('admin'), 'POST', '/system/migrations/run', { to: '2026-12-02-second' })
     expect(await run.json()).toEqual({ applied: ['2026-12-02-second'] })
     expect(await (await server.call(await server.token('admin'), 'POST', '/system/migrations/run')).json()).toEqual({ applied: [] })
-    expect(await server.core.collection('notes', { user: 'system' }).count({ text: 'migrated' })).toBe(1)
+    expect(await server.core.collection('notes', { user: SystemUser }).count({ text: 'migrated' })).toBe(1)
   })
 
   it('is ready once the migrations are applied', async () => {

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import type { ExtraServer } from './setup/target'
 import { isInProcess, startExtraServer } from './setup/target'
 
@@ -36,15 +36,15 @@ describe.runIf(isInProcess() && replicaSetUrl !== undefined)('transactional outb
 
   it('publishes the events of a commit and leaves no entry; a rolled back transaction publishes nothing', async () => {
     await server.core.transaction(async (tx) => {
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'first' })
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'second' })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'first' })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'second' })
     })
     await new Promise(resolve => setTimeout(resolve, 50))
     expect(created).toEqual(['first', 'second'])
     expect(await outbox().countDocuments()).toBe(0)
 
     await expect(server.core.transaction(async (tx) => {
-      await tx.collection(orders, { user: 'system' }).insert({ item: 'rolled back' })
+      await tx.collection(orders, { user: SystemUser }).insert({ item: 'rolled back' })
       throw new Error('abort')
     })).rejects.toThrow('abort')
     await new Promise(resolve => setTimeout(resolve, 50))

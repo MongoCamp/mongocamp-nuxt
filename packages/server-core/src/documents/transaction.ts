@@ -12,7 +12,7 @@ import type { DocumentService } from './service'
  *
  *   await server.transaction(async (tx) => {
  *     const orders = tx.collection('orders', { user: event.req })
- *     const stock = tx.collection('stock', { user: 'system' })
+ *     const stock = tx.collection('stock', { user: SystemUser })
  *     await orders.insert({ item: 'book', qty: 1 })
  *     await stock.update(stockId, { count: 4 })
  *   })

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { ClientSession, Collection } from 'mongodb'
 import type { MongocampContext } from '../context'
-import { createServerCollection } from '../documents/server-collection'
+import { createServerCollection, SystemUser } from '../documents/server-collection'
 import type { DocumentService } from '../documents/service'
 import { inTransaction } from '../documents/transaction'
 import { MongocampError } from '../http/errors'
@@ -139,7 +139,7 @@ export class MigrationRunner {
     return {
       db: context.database.db(),
       context,
-      collection: <T>(name: string) => createServerCollection<T>(context, name, { user: 'system' }, service),
+      collection: <T>(name: string) => createServerCollection<T>(context, name, { user: SystemUser }, service),
       ...(session !== undefined ? { session } : {}),
       log: context.logger,
     }

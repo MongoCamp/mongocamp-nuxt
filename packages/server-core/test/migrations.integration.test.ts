@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { MongoClient } from 'mongodb'
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import type { MigrationDefinition, MongocampServer } from '../src'
-import { createMongocampServer, defineMongocampMigration, migrations } from '../src'
+import { createMongocampServer, defineMongocampMigration, migrations, SystemUser } from '../src'
 import { tryLock } from '../src/system/lock'
 
 // 2.11.0 (plan 11 phase 1): migrations — applied once and in order, recorded, failures stop the start, one instance runs them (lease)
@@ -198,7 +198,7 @@ describe.runIf(await reachable())('migrations', () => {
     const server = await run([{ id: '2026-12-09-server-collection', up: async ({ collection }) => {
       await collection('notes').insert({ text: 'hello' })
     } }])
-    expect(await server.collection('notes', { user: 'system' }).count({ text: 'hello' })).toBe(1)
+    expect(await server.collection('notes', { user: SystemUser }).count({ text: 'hello' })).toBe(1)
   })
 })
 

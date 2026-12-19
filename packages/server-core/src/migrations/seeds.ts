@@ -4,7 +4,7 @@ import { isPlainObject } from '../bson/request'
 import type { InferDocumentInput, MongocampCollectionDefinition } from '../collections/declarations'
 import { CollectionSeparator } from '../collections/names'
 import type { MongocampContext } from '../context'
-import { createServerCollection } from '../documents/server-collection'
+import { createServerCollection, SystemUser } from '../documents/server-collection'
 import type { DocumentService } from '../documents/service'
 
 /**
@@ -89,7 +89,7 @@ export async function runSeeds(context: MongocampContext, definitions: readonly 
     checkSeed(definition)
     const name = seedCollectionName(definition)
     const where = definition.source !== undefined ? ` (${definition.source})` : ''
-    const collection = createServerCollection<Document>(context, name, { user: 'system' }, service)
+    const collection = createServerCollection<Document>(context, name, { user: SystemUser }, service)
     const documents = typeof definition.documents === 'function' ? await definition.documents() : definition.documents
     const result: SeedResult = { collection: name, inserted: 0, updated: 0, unchanged: 0 }
     for (const [index, document] of documents.entries()) {

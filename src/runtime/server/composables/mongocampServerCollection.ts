@@ -3,6 +3,8 @@ import type { H3Event } from 'h3'
 import type { MongocampCollectionName, MongocampDocument, MongocampDocumentInput, MongocampRefs } from '../../types/collections'
 import { useMongocampCore } from '../mongocamp/core'
 
+export { SystemUser as MongocampSystemUser } from '@sfxcode/mongocamp-server-core'
+
 /**
  * The documents of a collection in a Nitro route (2.4.0), typed like `useMongocampCollection` in the browser and with the same rules as
  * the API: grants, read scope (owner, soft delete, hooks), validation, behaviours (timestamps, version, audit) and events.
@@ -12,12 +14,13 @@ import { useMongocampCore } from '../mongocamp/core'
  *     return orders.insert({ customer: 'Ada' })
  *   })
  *
- * `user`: the event (its credentials), a user id, an authorized user, or `'system'` (an administrator without grant checks and owner rules,
- * for jobs and seeds). Needs the embedded server.
+ * `user`: the event (its credentials), a user id or an authorized user. `MongocampSystemUser` is the administrator of server code (every
+ * grant, no owner rule, for jobs and seeds); the text `'system'` is the id of a user like any other, so request data can never be it
+ * (security review S2). Needs the embedded server.
  */
 
 export interface ServerCollectionUserOptions {
-  user: H3Event | string | AuthorizedUser | 'system'
+  user: H3Event | string | AuthorizedUser
   /** 2.8.0: updates and replaces keep the `updatedAt` / `updatedBy` they send where `timestamps.preserveOnUpdate` allows it (administrators). */
   keepTimestamps?: boolean
 }

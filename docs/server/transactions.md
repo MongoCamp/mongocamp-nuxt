@@ -8,7 +8,7 @@ Since 2.10, several writes can be done all or nothing. Every write still goes th
 // server/api/checkout.post.ts
 export default defineEventHandler(event => useMongocampTransaction(async (tx) => {
   const order = await tx.collection('orders', { user: event }).insert({ item: 'book', qty: 1 })
-  await tx.collection('stock', { user: 'system' }).updateMany({ item: 'book' }, { reserved: true })
+  await tx.collection('stock', { user: MongocampSystemUser }).updateMany({ item: 'book' }, { reserved: true })
   return order
 }))
 ```

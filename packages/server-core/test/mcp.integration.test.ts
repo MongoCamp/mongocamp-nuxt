@@ -3,7 +3,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { MongoClient } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { defineMongocampCollection, mcp } from '../src'
+import { defineMongocampCollection, mcp, SystemUser } from '../src'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
 
@@ -118,7 +118,7 @@ describe.runIf(await reachable())('MCP endpoint', () => {
     const client = await connect('ann')
     expect((await client.listTools()).tools.map(tool => tool.name)).toEqual(expect.arrayContaining(['insert', 'update']))
     const inserted = (await call(client, 'insert', { collection: 'mcp_notes', document: { text: 'from an agent' } })).json() as { insertedIds: string[] }
-    const stored = await server.core.collection<{ owner: string, status: string }>('mcp_notes', { user: 'system' }).findById(inserted.insertedIds[0]!)
+    const stored = await server.core.collection<{ owner: string, status: string }>('mcp_notes', { user: SystemUser }).findById(inserted.insertedIds[0]!)
     expect(stored).toMatchObject({ owner: 'ann', status: 'open' })
     expect((await call(client, 'update', { collection: 'mcp_notes', id: inserted.insertedIds[0], changes: { status: 'done' } })).isError).toBe(false)
     const invalid = await call(client, 'insert', { collection: 'mcp_notes', document: { text: 7 } })

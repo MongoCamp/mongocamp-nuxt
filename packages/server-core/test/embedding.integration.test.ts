@@ -1,7 +1,7 @@
 import { MongoClient, ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { backfillEmbeddings, defineMongocampCollection, embeddingText } from '../src'
+import { backfillEmbeddings, defineMongocampCollection, embeddingText, SystemUser } from '../src'
 import { resolveBehaviours } from '../src/collections/behaviours'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
@@ -110,7 +110,7 @@ describe.runIf(await reachable())('embeddings', () => {
   it('retries when the embedding service fails', async () => {
     calls.length = 0
     failures = 1
-    const { insertedIds } = await server.core.collection('articles', { user: 'system' }).insert({ title: 'Retried' })
+    const { insertedIds } = await server.core.collection('articles', { user: SystemUser }).insert({ title: 'Retried' })
     const id = new ObjectId(insertedIds![0])
     await until(async () => (await stored(id))?.embedding !== undefined)
     expect(calls).toHaveLength(2)

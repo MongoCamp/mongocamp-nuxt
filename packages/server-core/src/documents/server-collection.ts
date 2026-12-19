@@ -25,16 +25,18 @@ import type { DocumentService } from './service'
  */
 
 /**
- * Who works with the collection: a user id, an authorized user, a `Request` (its credentials; in Nitro the request of the event), or
- * `'system'` — an administrator without grant checks and owner rules, for jobs and seeds.
+ * Who works with the collection: a user id, an authorized user, or a `Request` (its credentials; in Nitro the request of the event).
+ * `SystemUser` is the administrator of server code (every grant, no owner rule, for jobs and seeds). It is a value, not a text: until
+ * 3.5 the text `'system'` was that administrator too, so code that passed request data as the id gave every caller one (security
+ * review S2). The text `'system'` is the id of a user like any other now.
  */
-export type ServerCollectionUser = string | AuthorizedUser | Request | 'system'
+export type ServerCollectionUser = string | AuthorizedUser | Request
 
 export interface ServerCollectionOptions {
   user: ServerCollectionUser
   /**
    * Updates and replaces keep the `updatedAt` / `updatedBy` they send (2.8.0), where the collection's `timestamps.preserveOnUpdate`
-   * allows it and the user is an administrator (or `'system'`). Like the header `X-MONGOCAMP-KEEP-TIMESTAMPS` of the API.
+   * allows it and the user is an administrator (or `SystemUser`). Like the header `X-MONGOCAMP-KEEP-TIMESTAMPS` of the API.
    */
   keepTimestamps?: boolean
 }
@@ -140,9 +142,6 @@ export function createServerCollection<T = Document, I = T, Refs = Record<string
   }
   const resolveUser = async (): Promise<AuthorizedUser> => {
     const given = options.user
-    if (given === 'system') {
-      return SystemUser
-    }
     if (given instanceof AuthorizedUser) {
       return given
     }
@@ -152,7 +151,7 @@ export function createServerCollection<T = Document, I = T, Refs = Record<string
     if (typeof given === 'string' && given !== '') {
       return context.auth.authorizedUser(given)
     }
-    throw MongocampError.unauthorized('the server collection needs a user (an id, a request or \'system\')')
+    throw MongocampError.unauthorized('the server collection needs a user (an id, a request or SystemUser)')
   }
   const filterOf = (filter: Document | string | undefined): Document => {
     if (filter === undefined) {

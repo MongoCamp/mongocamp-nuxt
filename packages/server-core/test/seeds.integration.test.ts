@@ -2,7 +2,7 @@ import type { ObjectId } from 'mongodb'
 import { MongoClient } from 'mongodb'
 import { afterAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
-import { defineMongocampCollection, defineMongocampSeed, runSeeds, seeds } from '../src'
+import { defineMongocampCollection, defineMongocampSeed, runSeeds, seeds, SystemUser } from '../src'
 import type { SeedDefinition } from '../src'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
@@ -57,17 +57,17 @@ describe.runIf(await reachable())('seeds', () => {
       documents: [{ email: 'ada@example.com', name: 'Ada' }, { email: 'bob@example.com', name: 'Bob', tier: 'gold' }],
     })
     server = await createMongocampTestServer({ collections: [customers], seeds: [seed] })
-    const stored = await server.core.collection<{ email: string, tier: string, createdAt: Date, updatedAt: Date, _v: number }>('customers', { user: 'system' }).find({ sort: ['email'] })
+    const stored = await server.core.collection<{ email: string, tier: string, createdAt: Date, updatedAt: Date, _v: number }>('customers', { user: SystemUser }).find({ sort: ['email'] })
     expect(stored.map(document => [document.email, document.tier, document._v])).toEqual([['ada@example.com', 'basic', 0], ['bob@example.com', 'gold', 0]])
     expect(stored[0]!.createdAt).toBeInstanceOf(Date)
 
     expect(await runSeeds(server.core.context, [seed])).toEqual([{ collection: 'customers', inserted: 0, updated: 0, unchanged: 2 }])
-    const again = await server.core.collection<{ updatedAt: Date, _v: number }>('customers', { user: 'system' }).find({ sort: ['email'] })
+    const again = await server.core.collection<{ updatedAt: Date, _v: number }>('customers', { user: SystemUser }).find({ sort: ['email'] })
     expect(again.map(document => document._v)).toEqual([0, 0])
 
     const changed = defineMongocampSeed({ collection: customers, key: ['email'], documents: () => [{ email: 'ada@example.com', name: 'Ada Lovelace' }] })
     expect(await runSeeds(server.core.context, [changed])).toEqual([{ collection: 'customers', inserted: 0, updated: 1, unchanged: 0 }])
-    expect(await server.core.collection('customers', { user: 'system' }).count({ name: 'Ada Lovelace', _v: 1 })).toBe(1)
+    expect(await server.core.collection('customers', { user: SystemUser }).count({ name: 'Ada Lovelace', _v: 1 })).toBe(1)
   })
 
   it('fails clearly on an invalid document and on a key without its field', async () => {
@@ -80,11 +80,11 @@ describe.runIf(await reachable())('seeds', () => {
   it('runs at the start only with SEED_ON_START', async () => {
     const seed = defineMongocampSeed({ collection: 'notes', key: ['slug'], documents: [{ slug: 'welcome', text: 'hi' }] })
     await server!.core.use(seeds([seed]))
-    expect(await server!.core.collection('notes', { user: 'system' }).count()).toBe(0)
+    expect(await server!.core.collection('notes', { user: SystemUser }).count()).toBe(0)
     const seeded = await createMongocampTestServer({ config: { SEED_ON_START: true } })
     try {
       await seeded.core.use(seeds([seed]))
-      expect(await seeded.core.collection('notes', { user: 'system' }).count({ slug: 'welcome' })).toBe(1)
+      expect(await seeded.core.collection('notes', { user: SystemUser }).count({ slug: 'welcome' })).toBe(1)
     }
     finally {
       await seeded.close()

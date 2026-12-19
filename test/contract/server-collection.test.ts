@@ -3,7 +3,7 @@ import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import type { MongocampError } from '@sfxcode/mongocamp-server-core'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, SystemUser } from '@sfxcode/mongocamp-server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, startExtraServer, withDatabase } from './setup/target'
@@ -101,7 +101,7 @@ describe.runIf(isInProcess())('server collection', () => {
     const id = (await asRequest.insert({ customer: 'Bob by request' } as Order)).insertedIds![0]!
     expect((await asRequest.findById(id))!.owner).toBe(bob.user)
     // system: every document, no owner rule
-    const system = server.core.collection<Order>(orders, { user: 'system' })
+    const system = server.core.collection<Order>(orders, { user: SystemUser })
     expect((await system.find({ sort: ['customer'] })).map(order => order.customer)).toEqual(expect.arrayContaining(['Ada', 'Alice only', 'Bob by request']))
     expect((await system.update(id, { qty: 5 })).modifiedCount).toBe(1)
     expect(await system.count({ owner: bob.user })).toBe(1)

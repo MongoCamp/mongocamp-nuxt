@@ -144,6 +144,8 @@ export default defineNuxtModule<ModuleOptions>({
         { name: 'useMongocampCore', from: resolve(runtimeDir, 'server/mongocamp/core') },
         // the documents of a collection with the rules of the API, in-process (2.4.0)
         { name: 'useMongocampServerCollection', from: resolve(runtimeDir, 'server/composables/mongocampServerCollection') },
+        // the administrator of server code: `{ user: MongocampSystemUser }` (a value, not the text 'system')
+        { name: 'MongocampSystemUser', from: resolve(runtimeDir, 'server/composables/mongocampServerCollection') },
         // several writes in one transaction (2.10.0)
         { name: 'useMongocampTransaction', from: resolve(runtimeDir, 'server/composables/mongocampTransaction') },
       ])

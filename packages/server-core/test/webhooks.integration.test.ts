@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { Collection, MongoClient } from 'mongodb'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { defineMongocampCollection, isInternalAddress, verifyWebhookSignature, webhooks } from '../src'
+import { defineMongocampCollection, isInternalAddress, SystemUser, verifyWebhookSignature, webhooks } from '../src'
 import type { TestServer } from '../src/testing'
 import { createMongocampTestServer } from '../src/testing'
 
@@ -286,8 +286,8 @@ describe.runIf(await reachable())('webhooks', () => {
     expect((await server.admin.fetch('/system/webhooks', { method: 'POST', body: JSON.stringify({ url: hook.url, events: ['document:explode'] }) })).status).toBe(400)
     hook.received.length = 0
     await server.core.use(webhooks([{ id: 'code', url: hook.url, events: ['document:delete'], collections: ['hook_notes'], secret: 'code-secret', active: true }]))
-    const [note] = await server.core.collection<{ _id: unknown }>('hook_notes', { user: 'system' }).find({ rowsPerPage: 1 })
-    await server.core.collection('hook_notes', { user: 'system' }).remove(note!._id as never)
+    const [note] = await server.core.collection<{ _id: unknown }>('hook_notes', { user: SystemUser }).find({ rowsPerPage: 1 })
+    await server.core.collection('hook_notes', { user: SystemUser }).remove(note!._id as never)
     await until(() => hook.received.length >= 1)
     expect(hook.received).toHaveLength(1)
     expect(verifyWebhookSignature('code-secret', String(hook.received[0]!.headers['x-mongocamp-signature']), hook.received[0]!.body)).toBe(true)
