@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Collection, Document } from 'mongodb'
+import type { Collection, Db, Document } from 'mongodb'
 import { convertFields } from '../bson/request'
 import type { MongocampDatabase } from '../database'
 import { OwnIndexPrefix } from './indexes'
@@ -37,6 +37,24 @@ async function copyIndexes(source: Collection, target: Collection, withOwnIndexe
   return { indexes: indexes.length, skippedIndexes: all.length - indexes.length }
 }
 
+/**
+ * The validation of the collection that a copy replaces (security review): the temporary collection is made by `$out` without it, so
+ * the replaced collection would lose the validator of its declaration and writes of other clients would no longer be checked. It is set after
+ * the data is in (the validator checks writes, not the documents that are there, and `$out` would refuse documents that do not fit).
+ */
+async function keepValidation(db: Db, replaced: string, temporary: string): Promise<void> {
+  const [info] = await db.listCollections({ name: replaced }).toArray()
+  const { validator, validationLevel, validationAction } = (info as { options?: Document } | undefined)?.options ?? {}
+  if (validator !== undefined) {
+    await db.command({
+      collMod: temporary,
+      validator,
+      ...(validationLevel !== undefined ? { validationLevel } : {}),
+      ...(validationAction !== undefined ? { validationAction } : {}),
+    })
+  }
+}
+
 export async function copyCollection(
   database: MongocampDatabase,
   source: CollectionName,
@@ -59,6 +77,9 @@ export async function copyCollection(
       await db.createCollection(temporaryName)
     }
     const copied = withIndexes ? await copyIndexes(db.collection(source.name), db.collection(temporaryName), targetDeclared) : { indexes: 0, skippedIndexes: 0 }
+    if (replaceTarget) {
+      await keepValidation(db, target.name, temporaryName)
+    }
     await db.collection(temporaryName).rename(target.name, { dropTarget: replaceTarget })
     return { count: await db.collection(target.name).countDocuments(), ...copied }
   }
