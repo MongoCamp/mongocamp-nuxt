@@ -316,7 +316,7 @@ describe('token cache', () => {
       // the user read throws: fail-open too, and the next call retries
       users.set(user.userId, { ...user, roles: ['otherRole'] })
       userFails = true
-      clock += RevalidateMs + 1 + 60_000
+      clock += RevalidateMs + 1 + 30_000
       userReads = 0
       expect((await reading.validateToken(token))?.roles).toEqual(['readerRole'])
       expect(userReads).toBe(1)
@@ -594,5 +594,146 @@ describe('token cache memory', () => {
     await cache.supersede(await newToken(cache), 1000)
     expect(deleteMany).toHaveBeenCalledTimes(1)
     expect(deleteMany.mock.calls[0]?.[0]).toEqual({ token: { $in: old.map(hashToken) } })
+  })
+})
+
+// security review N3: the revalidation time is configurable, and an unreachable database does not keep a token alive for long
+describe('revalidation time and an unreachable database (N3)', () => {
+  function cacheOf(env: Record<string, string>): TokenCache {
+    return new TokenCache(database, new ConfigStore({ env: { CONNECTION_DATABASE: config.string('CONNECTION_DATABASE' as never), ...env } }), async userId => (userId === user.userId ? user : undefined), now)
+  }
+  it('AUTH_REVALIDATE_DURATION=0s asks the database on every call: a logout elsewhere ends the token at once', async () => {
+    const issuer = newCache()
+    const token = await newToken(issuer)
+    const strict = cacheOf({ AUTH_REVALIDATE_DURATION: '0s' })
+    const lazy = newCache()
+    expect(await strict.validateToken(token)).toBeDefined()
+    expect(await lazy.validateToken(token)).toBeDefined()
+    await issuer.invalidateToken(token)
+    // no time has passed: the default instance trusts its copy, the strict one does not
+    expect(await lazy.validateToken(token)).toBeDefined()
+    expect(await strict.validateToken(token)).toBeUndefined()
+  })
+
+  it('a time of its own is honoured', async () => {
+    const issuer = newCache()
+    const token = await newToken(issuer)
+    const custom = cacheOf({ AUTH_REVALIDATE_DURATION: '2s' })
+    expect(await custom.validateToken(token)).toBeDefined()
+    await issuer.invalidateToken(token)
+    clock += 1_999
+    expect(await custom.validateToken(token)).toBeDefined()
+    clock += 2
+    expect(await custom.validateToken(token)).toBeUndefined()
+  })
+
+  describe('a database that cannot be read', () => {
+    async function held() {
+      const reading = newCache()
+      const token = await newToken(reading)
+      expect(await reading.validateToken(token)).toBeDefined()
+      const collection = reading.collection
+      vi.spyOn(reading, 'collection', 'get').mockReturnValue(collection)
+      return { reading, token, collection }
+    }
+
+    it('keeps the memory copy for a minute, then refuses the token with 503, and takes it again when the database is back', async () => {
+      const { reading, token, collection } = await held()
+      const findOne = vi.spyOn(collection, 'findOne').mockRejectedValue(new Error('database down'))
+      clock += RevalidateMs + 1
+      expect(await reading.validateToken(token)).toBeDefined()
+      clock += 44_000
+      expect(await reading.validateToken(token)).toBeDefined()
+      // a minute since the database was asked last
+      clock += 1_000
+      await expect(reading.validateToken(token)).rejects.toMatchObject({ status: 503, code: 5032 })
+      expect(findOne).toHaveBeenCalled()
+      findOne.mockRestore()
+      expect(await reading.validateToken(token)).toBeDefined()
+    })
+
+    it('does the same when the user cannot be read', async () => {
+      let down = false
+      const reading = new TokenCache(database, config, async (userId) => {
+        if (down) {
+          throw new Error('user lookup down')
+        }
+        return userId === user.userId ? user : undefined
+      }, now)
+      const token = await newToken(reading)
+      expect(await reading.validateToken(token)).toBeDefined()
+      down = true
+      clock += RevalidateMs + 1 + 30_000
+      expect(await reading.validateToken(token)).toBeDefined()
+      clock += 30_000
+      await expect(reading.validateToken(token)).rejects.toMatchObject({ status: 503 })
+      down = false
+      expect(await reading.validateToken(token)).toBeDefined()
+    })
+  })
+})
+
+// security review N4: the tokens of a user are capped, a stolen token cannot fill the collection
+describe('tokens per user (N4)', () => {
+  const other: UserInformation = { userId: 'other', password: 'x', apiKey: null, roles: [] }
+  function cappedCache(env: Record<string, string>): TokenCache {
+    const cfg = new ConfigStore({ env })
+    return new TokenCache(database, cfg, async userId => userId === user.userId ? user : userId === other.userId ? other : undefined, now)
+  }
+  const mint = async (cache: TokenCache, who: UserInformation, count: number) => {
+    const tokens: string[] = []
+    for (let i = 0; i < count; i++) {
+      const token = `token-${randomBytes(8).toString('hex')}`
+      await cache.saveToken(token, who)
+      tokens.push(token)
+      // the oldest is the one that ends first
+      clock += 10
+    }
+    return tokens
+  }
+
+  it('ends the oldest tokens of a user over AUTH_TOKENS_MAX_PER_USER, on every instance', async () => {
+    const cache = cappedCache({ AUTH_TOKENS_MAX_PER_USER: '3' })
+    const tokens = await mint(cache, user, 5)
+    const fresh = cappedCache({ AUTH_TOKENS_MAX_PER_USER: '3' })
+    for (const token of tokens.slice(0, 2)) {
+      expect(await cache.validateToken(token), 'in the instance that issued it').toBeUndefined()
+      expect(await fresh.validateToken(token), 'in another instance').toBeUndefined()
+    }
+    for (const token of tokens.slice(2)) {
+      expect(await cache.validateToken(token)).toBeDefined()
+      expect(await fresh.validateToken(token)).toBeDefined()
+    }
+    expect(await cache.collection.countDocuments({ userId: user.userId, token: { $in: tokens.map(hashToken) } })).toBe(3)
+  })
+
+  it('does not touch the tokens of other users', async () => {
+    const cache = cappedCache({ AUTH_TOKENS_MAX_PER_USER: '2' })
+    const [kept] = await mint(cache, other, 1)
+    await mint(cache, user, 5)
+    expect(await cache.validateToken(kept!)).toBeDefined()
+  })
+
+  it('caps by default at 100 tokens per user', async () => {
+    const cache = cappedCache({})
+    const tokens = await mint(cache, other, 102)
+    expect(await cache.validateToken(tokens[0]!)).toBeUndefined()
+    expect(await cache.validateToken(tokens[1]!)).toBeUndefined()
+    expect(await cache.validateToken(tokens[2]!)).toBeDefined()
+    expect(await cache.validateToken(tokens[101]!)).toBeDefined()
+  }, 30_000)
+
+  it('0 is no cap', async () => {
+    const cache = cappedCache({ AUTH_TOKENS_MAX_PER_USER: '0' })
+    const tokens = await mint(cache, other, 120)
+    expect(await cache.validateToken(tokens[0]!)).toBeDefined()
+  }, 30_000)
+
+  it('caps the tokens in memory too, without AUTH_CACHE_DB', async () => {
+    const cache = cappedCache({ AUTH_CACHE_DB: 'false', AUTH_TOKENS_MAX_PER_USER: '3' })
+    const tokens = await mint(cache, user, 5)
+    expect(await cache.validateToken(tokens[0]!)).toBeUndefined()
+    expect(await cache.validateToken(tokens[1]!)).toBeUndefined()
+    expect(await cache.validateToken(tokens[4]!)).toBeDefined()
   })
 })

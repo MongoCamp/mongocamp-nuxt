@@ -73,6 +73,8 @@ A full connection string (`connectionUri`, or `NUXT_MONGOCAMP_SERVER_CONNECTION_
 | `AUTH_SECRET` | random, stored | yes | Secret that signs the tokens. Generated at the first start and stored, so all instances and restarts share it |
 | `AUTH_EXPIRING_DURATION` | `6h` | yes | Lifetime of a token |
 | `AUTH_REFRESH_GRACE_DURATION` | `60s` | yes | How long a token stays valid after `/auth/token/refresh` replaced it |
+| `AUTH_REVALIDATE_DURATION` | `15s` | yes | With `AUTH_CACHE_DB`: how long an instance trusts its memory copy of a token before it asks the database again, so how long a revoked token can live on another instance. `0s` asks on every call. While the database cannot be read a copy is kept for one minute, then the token is refused with 503 |
+| `AUTH_TOKENS_MAX_PER_USER` | `100` | yes | Tokens a user holds at most; a new token over it ends the oldest ones (logins and `/auth/token/refresh` make tokens). `0`: no limit |
 | `AUTH_CACHE_DB` | `true` | yes | Keeps tokens (as SHA-256) in `mc_token_cache` so they survive restarts and are shared between instances |
 | `AUTH_APIKEYLENGTH` | `32` | yes | Length of generated API keys |
 | `AUTH_GRANT_DENIED_STATUS` | `403` | yes | Status for a logged-in user without the grant: `403`, or `401` (clients clear the session on it). Since 2.6 a `401` that a database before 2.2 stored as default becomes `403` at the start; a patched `401` stays |
@@ -114,6 +116,8 @@ Since 2.5. `0` means no limit. `BODY_MAX_BYTES` and `WATCH_QUEUE_MAX` are on by 
 | --- | --- | --- |
 | `BODY_MAX_BYTES` | `67108864` (64 MiB) | Largest JSON body of a request; `413` beyond (the import has `IMPORT_MAX_BYTES`) |
 | `PAGING_MAX_ROWS` | `0` | Largest `rowsPerPage` of document reads and (2.6) the file lists of buckets; a larger value reads this many, the pagination headers show it |
+| `EVENTS_OLD_VALUES_MAX` | `10000` | Documents read as `oldValues` of one `document:update` or `document:delete` (only when a listener waits for them: audit, webhooks, file references, embeddings, your own). A write of more documents sets `oldValuesTruncated` on the event and logs a warning |
+| `EVENTS_OLD_VALUES_MAX_BYTES` | `67108864` | The same in bytes (64 MiB); at least one document is always read |
 | `EXPORT_MAX_DOCUMENTS` | `0` | Most documents of one export, with or without `limit`; a capped export says so (2.6, [end marker](/server/import-export#end-marker), header `x-export-max-documents`) |
 | `GRIDFS_UPLOAD_MAX_BYTES` | `0` | Largest file of an upload; `413` beyond, the partial file is removed |
 | `WATCH_QUEUE_MAX` | `1000` | Changes waiting for a slow live-update client; beyond, it gets `reset` and the stream ends (the client loads again and reconnects) |

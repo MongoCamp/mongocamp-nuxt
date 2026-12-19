@@ -45,8 +45,11 @@ import type { EventName, MongocampEvents } from '../events/bus'
  * The documents come as the driver reads them (`readOptions`: numbers keep their BSON type).
  */
 
-/** At most this many documents are read as old values of an event (`document:update`, `document:delete`). */
+/** At most this many documents are read as old values of an event (`document:update`, `document:delete`): the default of `EVENTS_OLD_VALUES_MAX`. */
 export const MaxOldValues = 10_000
+
+/** The documents read before a change; `truncated` when the change touches more documents than were read (the limits of N5). */
+type OldValues = Record<string, unknown>[] & { truncated?: true }
 
 function requireMatched(count: number): void {
   if (count === 0) {
@@ -594,13 +597,32 @@ export class DocumentService {
     return payload
   }
 
-  /** The documents before a change, read only when a listener waits for them; at most `MaxOldValues`. */
-  private async oldValues(name: 'document:update' | 'document:delete', collection: string, filter: Document): Promise<Record<string, unknown>[]> {
+  /**
+   * The documents before a change, read only when a listener waits for them: at most `EVENTS_OLD_VALUES_MAX` documents and
+   * `EVENTS_OLD_VALUES_MAX_BYTES` bytes (one document is always read, however big), so one write of many documents cannot hold the memory
+   * of the server. What is cut is said with `truncated` (the event gets `oldValuesTruncated`) and a warning.
+   */
+  private async oldValues(name: 'document:update' | 'document:delete', collection: string, filter: Document): Promise<OldValues> {
     if (!this.context.events.has(name, collection)) {
       return []
     }
-    // plain driver documents (numbers promoted) for the listeners in code
-    return this.collection(collection).find(filter).limit(MaxOldValues).toArray()
+    const { config } = this.context
+    const maxDocuments = Math.max(1, config.number(ConfigKeys.EventsOldValuesMax))
+    const maxBytes = Math.max(1, config.number(ConfigKeys.EventsOldValuesMaxBytes))
+    const old: OldValues = []
+    let bytes = 0
+    // one more than the limit: the cursor says whether there are more documents. Plain driver documents (numbers promoted) for the listeners
+    for await (const document of this.collection(collection).find(filter).limit(maxDocuments + 1)) {
+      const size = BSON.calculateObjectSize(document)
+      if (old.length >= maxDocuments || (old.length > 0 && bytes + size > maxBytes)) {
+        old.truncated = true
+        this.context.logger.warn(`[mongocamp] the listeners of ${name} in ${collection} got ${old.length} of the documents of one write (EVENTS_OLD_VALUES_MAX, EVENTS_OLD_VALUES_MAX_BYTES)`)
+        break
+      }
+      bytes += size
+      old.push(document)
+    }
+    return old
   }
 
   /** Deletes the documents of the filter, or applies the update of a before-hook instead (soft delete); answers the number of documents. */
@@ -619,12 +641,13 @@ export class DocumentService {
     return response
   }
 
-  private updated(user: AuthorizedUser, collection: string, response: Schemas['UpdateResponse'], old: Record<string, unknown>[], source: 'replace' | 'update' | 'updateMany', internal: InternalWrite = {}): Schemas['UpdateResponse'] {
+  private updated(user: AuthorizedUser, collection: string, response: Schemas['UpdateResponse'], old: OldValues, source: 'replace' | 'update' | 'updateMany', internal: InternalWrite = {}): Schemas['UpdateResponse'] {
     this.publish('document:update', {
       ...actingUser(user),
       collectionName: collection,
       updateResponse: response,
       oldValues: old,
+      ...(old.truncated === true ? { oldValuesTruncated: true as const } : {}),
       source,
       ...(internal.restoredFrom !== undefined ? { restoredFrom: internal.restoredFrom } : {}),
       ...(internal.draft !== undefined ? { draft: internal.draft } : {}),
@@ -632,8 +655,8 @@ export class DocumentService {
     return response
   }
 
-  private deleted(user: AuthorizedUser, collection: string, response: Schemas['DeleteResponse'], old: Record<string, unknown>[], softDeleted: boolean): Schemas['DeleteResponse'] {
-    this.publish('document:delete', { ...actingUser(user), collectionName: collection, deleteResponse: response, oldValues: old, ...(softDeleted ? { softDeleted } : {}) })
+  private deleted(user: AuthorizedUser, collection: string, response: Schemas['DeleteResponse'], old: OldValues, softDeleted: boolean): Schemas['DeleteResponse'] {
+    this.publish('document:delete', { ...actingUser(user), collectionName: collection, deleteResponse: response, oldValues: old, ...(old.truncated === true ? { oldValuesTruncated: true as const } : {}), ...(softDeleted ? { softDeleted } : {}) })
     return response
   }
 

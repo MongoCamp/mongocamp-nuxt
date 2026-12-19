@@ -63,6 +63,8 @@ export const ErrorCodes = {
   rateLimited: 4291,
   /** 503 (3.0.0): the image variants of the server are busy (at most `MaxParallelRenders` at once); `Retry-After` 1. */
   renderBusy: 5031,
+  /** 503: a token could not be checked because the database could not be read for more than a minute (`AUTH_REVALIDATE_DURATION`). */
+  authUnavailable: 5032,
   /** 409 (3.0.0): another user has this e-mail address or linked identity. */
   duplicateUser: 4093,
   /** 409 (3.1.0): a queued job that is running cannot be deleted. */

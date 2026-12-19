@@ -3,6 +3,8 @@ import type { Collection } from 'mongodb'
 import { ConfigKeys } from '../config/definitions'
 import type { ConfigStore } from '../config/store'
 import type { MongocampDatabase } from '../database'
+import { ErrorCodes } from '../http/error-codes'
+import { MongocampError } from '../http/errors'
 import type { UserInformation } from './model'
 
 /**
@@ -20,6 +22,11 @@ import type { UserInformation } from './model'
 
 /** How long a memory copy is trusted before the database is asked again (with `AUTH_CACHE_DB`). */
 export const RevalidateMs = 15_000
+/**
+ * How long a memory copy may be trusted when the database cannot be read (security review N3): a revoked token does not live on for as
+ * long as the errors last. After it the token is refused with 503, and taken again when the database answers.
+ */
+export const StaleLimitMs = 60_000
 
 /** How long the user of a revalidation is shared by the tokens of the same user (a local change clears it at once). */
 export const UserCacheMs = 5_000
@@ -132,6 +139,8 @@ export class TokenCache {
     if (this.useDatabase) {
       await this.collection.createIndex({ [TokenCacheKeys.token]: 1 }, { unique: true })
       await this.collection.createIndex({ [TokenCacheKeys.validTo]: 1 }, { expireAfterSeconds: 1 })
+      // the count of the tokens of a user (`AUTH_TOKENS_MAX_PER_USER`) and the revocation of all of them
+      await this.collection.createIndex({ [TokenCacheKeys.userId]: 1, [TokenCacheKeys.validTo]: 1 })
     }
   }
 
@@ -214,7 +223,7 @@ export class TokenCache {
       return cached?.user
     }
     if (cached !== undefined) {
-      return this.now() - cached.checkedAt < RevalidateMs ? cached.user : this.revalidate(token, cached)
+      return this.now() - cached.checkedAt < this.revalidateMs ? cached.user : this.revalidate(token, cached)
     }
     // concurrent first loads of one token share one read; a load that was invalidated meanwhile (token forgotten, user or session
     // changed) is not written to memory, a rejection is never shared afterwards
@@ -274,8 +283,8 @@ export class TokenCache {
       entry = await this.collection.findOne(tokenFilter(token))
     }
     catch {
-      // the database is not reachable: the memory copy goes on (it is asked again with the next request)
-      return cached.user
+      // the database is not reachable: the memory copy goes on for a while (it is asked again with the next request)
+      return this.stale(cached)
     }
     const validTo = entry !== null && entry[TokenCacheKeys.validTo] instanceof Date ? (entry[TokenCacheKeys.validTo] as Date).getTime() : 0
     if (entry === null || validTo <= this.now()) {
@@ -288,7 +297,7 @@ export class TokenCache {
       user = await this.cachedUser(String(entry[TokenCacheKeys.userId]))
     }
     catch {
-      return cached.user
+      return this.stale(cached)
     }
     if (user === undefined) {
       this.memoryRemove(token)
@@ -297,6 +306,19 @@ export class TokenCache {
     cached.user = user
     cached.checkedAt = this.now()
     return user
+  }
+
+  /** `AUTH_REVALIDATE_DURATION`: how long a memory copy is trusted before the database is asked (0: on every call). */
+  private get revalidateMs(): number {
+    return Math.max(0, this.config.number(ConfigKeys.AuthRevalidateDuration))
+  }
+
+  /** The user of a memory copy that could not be revalidated: trusted for `StaleLimitMs` since the database answered last, then refused. */
+  private stale(cached: MemoryEntry): UserInformation {
+    if (this.now() - cached.checkedAt >= StaleLimitMs) {
+      throw new MongocampError('the token could not be checked, the database is not reachable', 503, ErrorCodes.authUnavailable)
+    }
+    return cached.user
   }
 
   /** One `findUser` per user and `UserCacheMs`, however many tokens the user holds. */
@@ -312,7 +334,7 @@ export class TokenCache {
     // a read of a user that was invalidated meanwhile (the inflight entry is gone or replaced) is not cached; a rejection never is
     const read: Promise<UserInformation | undefined> = this.findUser(userId).then((user) => {
       if (this.inflight.get(userId) === read) {
-        this.users.set(userId, { user, until: this.now() + UserCacheMs })
+        this.users.set(userId, { user, until: this.now() + Math.min(UserCacheMs, this.revalidateMs) })
       }
       return user
     }).finally(() => {
@@ -428,6 +450,38 @@ export class TokenCache {
         [TokenCacheKeys.validTo]: new Date(this.now() + this.config.number(ConfigKeys.AuthExpiringDuration)),
       })
     }
+    await this.endOldest(user.userId)
+  }
+
+  /**
+   * `AUTH_TOKENS_MAX_PER_USER` (security review N4): a user holds at most that many tokens, the oldest end first. Every login and refresh
+   * makes a token, so a stolen token could otherwise fill the collection. 0: no limit.
+   */
+  private async endOldest(userId: string): Promise<void> {
+    const max = this.config.number(ConfigKeys.AuthTokensMaxPerUser)
+    if (max <= 0) {
+      return
+    }
+    if (!this.useDatabase) {
+      const tokens = [...this.byUser.get(userId) ?? []]
+      for (const token of tokens.slice(0, Math.max(0, tokens.length - max))) {
+        this.forget(token)
+      }
+      return
+    }
+    const count = await this.collection.countDocuments({ [TokenCacheKeys.userId]: userId })
+    if (count <= max) {
+      return
+    }
+    const oldest = await this.collection.find({ [TokenCacheKeys.userId]: userId }, { projection: { [TokenCacheKeys.token]: 1 } })
+      .sort({ [TokenCacheKeys.validTo]: 1 }).limit(count - max).toArray()
+    const hashes = new Set(oldest.map(entry => String(entry[TokenCacheKeys.token])))
+    for (const token of [...this.byUser.get(userId) ?? []]) {
+      if (hashes.has(hashToken(token))) {
+        this.forget(token)
+      }
+    }
+    await this.collection.deleteMany({ [TokenCacheKeys.token]: { $in: [...hashes] } })
   }
 
   /** 3.0.0: the session of a valid token (`AUTH_SESSIONS`), undefined for a token without one. */

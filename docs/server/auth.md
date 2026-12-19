@@ -12,6 +12,7 @@ See [Authentication](/guide/authentication) for the client side.
 
 Changes to a user apply to tokens that were already issued (`mongo` handler):
 
+- A user holds at most `AUTH_TOKENS_MAX_PER_USER` (100) tokens: every login and every `GET /auth/token/refresh` makes one, and a new token over the limit ends the oldest. So a stolen token cannot fill the token collection; it can still be refreshed for as long as the owner does not log out or change the password (use `AUTH_SESSIONS` for refresh tokens with a lifetime). Up to 3.5 the number was not limited.
 - A new password revokes all tokens of the user. `PATCH /auth/profile/password` keeps the token used for the call, so the user stays logged in and the other sessions end.
 - The `filter` of `GET /admin/users` and `GET /admin/roles` is a part of the id or name, **as text** and ignoring the case. Up to 3.5 it was a regular expression (`a.*b` matched, `(` was a server error); a pattern is not read any more, and a character like `.` or `(` is just that character.
 - `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey` need the **current password** in the body (`currentPassword`; `400` without it, `401` when it is wrong, and a wrong one counts against `RATE_LIMIT_LOGIN` like a failed login). A token or an api key alone is not enough to take an account over: whoever has one cannot change the password or make a key that outlasts it. The admin routes for another user (`PATCH /admin/users/{userId}/password` and `…/apikey`) need an administrator and no password. Up to 3.5 both calls took the token alone.

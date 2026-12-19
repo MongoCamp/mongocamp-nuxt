@@ -92,15 +92,19 @@ export interface MongocampEvents {
   /** `documents` (2.3.0): the inserted documents of an insert or insertMany (not of an import), read only by listeners that need them. */
   /** `restoredFrom` (2.11.0): the document was put back from this audit record (`restoreVersion`). */
   'document:create': ByUser<{ collectionName: string, insertResponse: Schemas['InsertResponse'], documents?: Document[], restoredFrom?: unknown }>
-  /** `oldValues` are read only when a listener is registered for the hook. */
+  /**
+   * `oldValues` are read only when a listener is registered for the hook, at most `EVENTS_OLD_VALUES_MAX` documents and
+   * `EVENTS_OLD_VALUES_MAX_BYTES` bytes of them (security review N5); `oldValuesTruncated: true` says that the write changed more documents than
+   * `oldValues` holds.
+   */
   /** `source` (2.3.0): a replace, a partial update or an update of many documents. */
   /**
    * `restoredFrom` (2.11.0): the document was put back to the state of this audit record; `draft` (2.11.0): a publish, unpublish or
    * discard of the drafts of the document.
    */
-  'document:update': ByUser<{ collectionName: string, updateResponse: Schemas['UpdateResponse'], oldValues: Document[], source?: 'replace' | 'update' | 'updateMany', restoredFrom?: unknown, draft?: DraftAction }>
+  'document:update': ByUser<{ collectionName: string, updateResponse: Schemas['UpdateResponse'], oldValues: Document[], oldValuesTruncated?: true, source?: 'replace' | 'update' | 'updateMany', restoredFrom?: unknown, draft?: DraftAction }>
   /** `softDeleted` (2.3.0): a before-hook turned the delete into an update (`instead`), the documents are still stored. */
-  'document:delete': ByUser<{ collectionName: string, deleteResponse: Schemas['DeleteResponse'], oldValues: Document[], softDeleted?: boolean }>
+  'document:delete': ByUser<{ collectionName: string, deleteResponse: Schemas['DeleteResponse'], oldValues: Document[], oldValuesTruncated?: true, softDeleted?: boolean }>
   /** A soft-deleted document was restored (2.3.0); `oldValues` as for updates. */
   'document:restore': ByUser<{ collectionName: string, updateResponse: Schemas['UpdateResponse'], oldValues: Document[] }>
 

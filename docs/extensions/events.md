@@ -130,8 +130,8 @@ Every event has `id`, `eventDate` and `name`. Events caused by a user carry `use
 | `collection:create`, `collection:drop`, `collection:clear`, `collection:modify` | `collectionName` |
 | `collection:rename`, `collection:copy` | `collectionName`, `newCollectionName` |
 | `document:create` | `collectionName`, `insertResponse` |
-| `document:update` | `collectionName`, `updateResponse`, `oldValues` |
-| `document:delete` | `collectionName`, `deleteResponse`, `oldValues` |
+| `document:update` | `collectionName`, `updateResponse`, `oldValues`, `oldValuesTruncated` (when the write changed more documents than `oldValues` holds: `EVENTS_OLD_VALUES_MAX`, `EVENTS_OLD_VALUES_MAX_BYTES`) |
+| `document:delete` | `collectionName`, `deleteResponse`, `oldValues`, `oldValuesTruncated` (as for updates) |
 | `bucket:drop`, `bucket:clear` | `bucketName` |
 | `file:create` | `bucketName`, `insertResponse` |
 | `file:update` | `bucketName`, `updateResponse` |
