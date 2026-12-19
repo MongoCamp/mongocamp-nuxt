@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 import type { Collection } from 'mongodb'
 import type { MongocampDatabase } from '../../database'
 
@@ -32,8 +32,18 @@ export function hashAuthToken(token: string): string {
   return createHash('sha256').update(token, 'utf8').digest('hex')
 }
 
+/**
+ * The stored form of a 6-digit code: an HMAC with the secret of the server (`AUTH_SECRET`), over the token it belongs to and the address.
+ * A plain SHA-256 of `<email>:<code>` would fall to 10^6 guesses for anyone who can read the document (security review SC1). The secret
+ * is persisted with the configuration of the same database, so this protects against a reader of this collection alone (an explicit
+ * grant, a copy of it), not against one of the whole database. A code issued before this change does not fit any more (it lives 15 minutes at most).
+ */
+export function hashAuthCode(secret: string, tokenId: string, email: string, code: string): string {
+  return createHmac('sha256', secret).update(`magic-code\u0000${tokenId}\u0000${email}\u0000${code}`, 'utf8').digest('hex')
+}
+
 export class AuthTokenStore {
-  constructor(private readonly database: MongocampDatabase, private readonly now: () => number = Date.now) {}
+  constructor(private readonly database: MongocampDatabase, private readonly secret: () => string, private readonly now: () => number = Date.now) {}
 
   get collection(): Collection<AuthTokenDocument> {
     return this.database.db().collection<AuthTokenDocument>(this.database.internalCollectionName(AuthTokensCollection))
@@ -51,15 +61,16 @@ export class AuthTokenStore {
     const token = randomBytes(32).toString('base64url')
     const code = options.code === true ? String(randomInt(0, 1_000_000)).padStart(6, '0') : undefined
     const expiresAt = new Date(now.getTime() + durationMillis)
+    const id = hashAuthToken(token)
     await this.collection.insertOne({
-      _id: hashAuthToken(token),
+      _id: id,
       kind,
       email: target.email,
       ...(target.userId !== undefined ? { userId: target.userId } : {}),
       ...(target.roles !== undefined ? { roles: target.roles } : {}),
       createdAt: now,
       expiresAt,
-      ...(code !== undefined ? { codeHash: hashAuthToken(`${target.email}:${code}`), attempts: 0 } : {}),
+      ...(code !== undefined ? { codeHash: hashAuthCode(this.secret(), id, target.email, code), attempts: 0 } : {}),
     })
     return { token, ...(code !== undefined ? { code } : {}), expiresAt }
   }
@@ -97,7 +108,7 @@ export class AuthTokenStore {
       return undefined
     }
     const expected = Buffer.from(reserved.codeHash ?? '', 'hex')
-    const given = Buffer.from(hashAuthToken(`${email}:${code}`), 'hex')
+    const given = Buffer.from(hashAuthCode(this.secret(), reserved._id, email, code), 'hex')
     if (expected.length === 0 || expected.length !== given.length || !timingSafeEqual(expected, given)) {
       if ((reserved.attempts ?? 0) >= maxAttempts) {
         await this.collection.updateOne({ _id: reserved._id, usedAt: { $exists: false } }, { $set: { usedAt: now } })

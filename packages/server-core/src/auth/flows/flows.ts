@@ -53,7 +53,7 @@ export class AuthFlows {
     private readonly events: EventBus,
     private readonly logger: MongocampLogger,
   ) {
-    this.tokens = new AuthTokenStore(holder.database)
+    this.tokens = new AuthTokenStore(holder.database, () => config.string(ConfigKeys.AuthSecret))
   }
 
   get registration(): RegistrationMode {
