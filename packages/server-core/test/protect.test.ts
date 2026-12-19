@@ -47,6 +47,38 @@ describe('guarded paths', () => {
     expect(stripUpdate({ $set: { public: true, _v: 1 } }, all, system)).toEqual({ $set: {} })
   })
 
+  // security review N1 (b): a nested PROTECTED field is guarded through its parents too, not only a nested field of a behaviour
+  it('are set field by field on the parent of a nested protected field, and never removed or replaced as a whole', () => {
+    expect(stripUpdate({ $set: { settings: { flags: 9, theme: 'light' } } }, all, system)).toEqual({ $set: { 'settings.theme': 'light' } })
+    expect(stripUpdate({ $set: { settings: { flags: 9 } } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $set: { settings: {} } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $set: { settings: null } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $unset: { settings: '', note: '' } }, all, system)).toEqual({ $unset: { note: '' } })
+    expect(stripUpdate({ $push: { settings: 1 }, $inc: { count: 1 } }, all, system)).toEqual({ $inc: { count: 1 } })
+  })
+
+  // security review N1 (a): $rename writes its TARGET, so the target is checked like a $set path (source and target, and their parents)
+  it('are not reachable through the target of a $rename, nor through its source', () => {
+    expect(stripUpdate({ $rename: { mine: '_v' } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $rename: { mine: 'metaData.created' } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $rename: { mine: 'public' } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $rename: { mine: 'settings.flags.x' } }, all, system)).toEqual({ $set: {} })
+    // a parent of a guarded field as target replaces it, as a parent as source moves it away
+    expect(stripUpdate({ $rename: { mine: 'metaData' } }, all, system)).toEqual({ $set: {} })
+    expect(stripUpdate({ $rename: { settings: 'elsewhere' } }, all, system)).toEqual({ $set: {} })
+    // the source already was refused
+    expect(stripUpdate({ $rename: { public: 'free' } }, all, system)).toEqual({ $set: {} })
+    // free fields still move, and the other entries of the same $rename stay
+    expect(stripUpdate({ $rename: { a: 'b', mine: '_v', c: 'settings.theme' } }, all, system)).toEqual({ $rename: { a: 'b', c: 'settings.theme' } })
+  })
+
+  it('keep the preserved change fields writable by $set only, also as the target of a $rename', () => {
+    const kept = ['metaData.updated']
+    const guarded = all.filter(path => !kept.includes(path))
+    expect(stripUpdate({ $set: { 'metaData.updated': new Date(0) } }, guarded, system, kept)).toEqual({ $set: { 'metaData.updated': new Date(0) } })
+    expect(stripUpdate({ $rename: { mine: 'metaData.updated' } }, guarded, system, kept)).toEqual({ $set: {} })
+  })
+
   it('are read and written by dot path', () => {
     const document: Record<string, unknown> = { a: { b: 1 }, c: 'x' }
     setPath(document, 'a.d.e', 2)

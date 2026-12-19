@@ -85,8 +85,9 @@ function flatten(value: Document, prefix: string): Array<[string, unknown]> {
 }
 
 /**
- * An update without the guarded paths: keys at or below a guarded path are removed; a `$set` of an object on a parent of a field of a
- * behaviour is set field by field, without the guarded fields; other operators on such a parent are removed.
+ * An update without the guarded paths: keys at or below a guarded path are removed; a `$set` of an object on a parent of a guarded field
+ * (a field of a behaviour or a nested protected field) is set field by field, without the guarded fields; other operators on such a
+ * parent are removed. `$rename` also writes its target (the value), which is checked like a path of its own (security review N1).
  */
 export function stripUpdate(update: Document, guarded: readonly string[], system: readonly string[], setOnly: readonly string[] = []): Document {
   const result: Document = {}
@@ -96,12 +97,20 @@ export function stripUpdate(update: Document, guarded: readonly string[], system
       continue
     }
     const kept: Document = {}
+    // the paths that only `$set` may write: the guarded ones, and (when they are kept) the change fields of a behaviour
+    const refused = (path: string): boolean => guarded.some(entry => isAtOrBelow(path, entry)) || (operator !== '$set' && setOnly.some(entry => isAtOrBelow(path, entry)))
+    // a path above a guarded one: written as a whole it would write the guarded field too
+    const aboveGuarded = (path: string): boolean => system.some(entry => entry.startsWith(`${path}.`)) || guarded.some(entry => entry.startsWith(`${path}.`))
+      || (operator !== '$set' && setOnly.some(entry => entry.startsWith(`${path}.`)))
     for (const [path, value] of Object.entries(fields)) {
-      if (guarded.some(entry => isAtOrBelow(path, entry)) || (operator !== '$set' && setOnly.some(entry => isAtOrBelow(path, entry)))) {
+      if (refused(path)) {
         continue
       }
-      const parentOfSystem = system.some(entry => entry.startsWith(`${path}.`))
-      if (!parentOfSystem) {
+      if (operator === '$rename' && (typeof value !== 'string' || refused(value) || aboveGuarded(value))) {
+        continue
+      }
+      const parentOfGuarded = aboveGuarded(path)
+      if (!parentOfGuarded) {
         kept[path] = value
       }
       else if (operator === '$set' && isPlainObject(value)) {
