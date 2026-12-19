@@ -2,6 +2,29 @@
 
 What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/nuxt-mongocamp-server/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
 
+## 3.6 — security review
+
+The release closes ways around the rules of 3.5; the changes that refuse requests are in the [migration guide](/migration/to-3.6) (back up the database first: the api keys are hashed at the first start).
+
+**Changed defaults**
+- [`QUERY_MAX_TIME`](/server/configuration): reads of the document service stop after `60s` with `503` (code `5033`); `0s` switches it off
+- [Api keys](/server/auth#api-keys) are stored as a hash and answered once, when they are made
+- [The current password](/server/auth#tokens) is needed for `PATCH /auth/profile/password` and `PATCH /auth/profile/apikey`
+- [`SystemUser`](/guide/server-composables) (`MongocampSystemUser` in Nuxt server code) is the administrator of server code; the text `'system'` is an ordinary user id
+
+**New**
+- [`AUTH_ADMIN_PASSWORD`](/server/auth#the-first-administrator): the password of the first administrator from the environment, nothing printed to the log
+- [`AUTH_COOKIE_SECURE`](/server/configuration): the refresh cookie is always `Secure`, for a proxy that sends no `x-forwarded-proto`
+- [`AUTH_TOKENS_MAX_PER_USER`](/server/auth#tokens) (100) and [`AUTH_REVALIDATE_DURATION`](/server/standalone): bound the tokens of a user and how long a revoked token lives on another instance
+- [`EVENTS_OLD_VALUES_MAX`, `EVENTS_OLD_VALUES_MAX_BYTES`](/extensions/events) and `oldValuesTruncated` on `document:update` and `document:delete`
+- [`mcp({ write: true, collections })`](/extensions/mcp#safety) limits the write tools to some collections; every tool carries MCP hints, and a browser request of an origin that `CORS_ORIGINS_ALLOWED` does not list answers `403`
+- [Field rules on arrays](/server/access#fields-of-the-elements-of-an-array): `lines.cost` holds for every element, also for `lines.0.cost`
+
+**Fixes that change behaviour**
+- [`copy` over a collection](/server/collections) keeps its validator
+- The `filter` of `GET /admin/users` and `/admin/roles` is text, not a regular expression; the retention of `BACKUP_DIRECTORY` removes only backup directories
+- An administrator cannot act for a disabled user ([acting for a user](/guide/authentication#acting-for-a-user))
+
 ## 3.2 — field names
 
 **Changed default**
