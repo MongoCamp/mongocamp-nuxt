@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/public/logo-nuxt-text.svg" alt="MongoCamp Nuxt" height="96">
+</p>
+
 # Nuxt Mongocamp Module
 
 Nuxt module wrapping a generated OpenAPI client for [MongoCamp](https://mongocamp.io), with composables for browser-session auth and server-side API-key/bearer auth.

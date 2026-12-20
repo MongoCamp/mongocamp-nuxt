@@ -9,8 +9,8 @@ hero:
   text: MongoDB over REST, inside your Nuxt app
   tagline: A Nuxt module with an embedded REST server for MongoDB, plus the same server standalone. Built on Nitro 3.
   image:
-    src: /logo_without_text.png
-    alt: MongoCamp
+    src: /logo-nuxt.svg
+    alt: MongoCamp Nuxt
   actions:
     - theme: brand
       text: Get Started

@@ -20,7 +20,9 @@ export default defineConfig({
   lastUpdated: true,
 
   head: [
-    ['link', { rel: 'icon', href: '/nuxt-mongocamp-server/favicon.ico' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/nuxt-mongocamp-server/logo-nuxt-small.svg' }],
+    ['link', { rel: 'alternate icon', href: '/nuxt-mongocamp-server/favicon.ico' }],
+    ['link', { rel: 'apple-touch-icon', href: '/nuxt-mongocamp-server/apple-touch-icon.png' }],
   ],
 
   // the operation pages of the REST API are one dynamic route: their title is the summary of the operation
@@ -31,7 +33,7 @@ export default defineConfig({
   },
 
   themeConfig: {
-    logo: '/logo_without_text.png',
+    logo: '/logo-nuxt-small.svg',
     search: { provider: 'local' },
     editLink: {
       pattern: `${repository}/edit/main/docs/:path`,
