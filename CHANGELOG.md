@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v3.7.0
+
+[compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.6.0...v3.7.0)
+
+### 🚀 Enhancements
+
+- **docs:** Add mongocamp nuxt logo, favicons and use them in docs and readme ([325ba4e](https://github.com/MongoCamp/nuxt-mongocamp-server/commit/325ba4e))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.6.0
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.5.0...v3.6.0)
