@@ -187,6 +187,7 @@ describe('validator of a declaration', () => {
             },
           },
           "kind": {
+            "bsonType": "string",
             "enum": [
               "order",
             ],
@@ -236,6 +237,7 @@ describe('validator of a declaration', () => {
             ],
           },
           "status": {
+            "bsonType": "string",
             "enum": [
               "done",
               "open",

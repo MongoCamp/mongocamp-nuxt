@@ -10,11 +10,11 @@
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
-    "@opentelemetry/sdk-trace-node": "^2.12.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
+    "@opentelemetry/sdk-trace-node": "^2.12.2",
     "@sfxcode/mongocamp-server-core": "workspace:*",
-    "evlog": "2.37.1",
-    "h3": "2.0.8",
-    "nitro": "3.0.261103-rc"
+    "evlog": "2.41.0",
+    "h3": "2.1.2",
+    "nitro": "3.0.26122300"
   }
 }

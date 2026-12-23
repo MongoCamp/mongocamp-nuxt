@@ -13,10 +13,10 @@
     "prepack": "unbuild"
   },
   "dependencies": {
-    "bson": "^7.3.4"
+    "bson": "^8.0.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "6.0.3",
     "unbuild": "3.6.1"
   },
