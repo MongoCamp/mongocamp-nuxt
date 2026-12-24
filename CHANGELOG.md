@@ -1,6 +1,22 @@
 # Changelog
 
 
+## v4.0.6
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.5...v4.0.6)
+
+### 🩹 Fixes
+
+- **auth:** Let several instances start on an empty database ([5675ce7](https://github.com/MongoCamp/mongocamp-nuxt/commit/5675ce7))
+
+### 📦 Build
+
+- **release:** Harden the release pipeline, images and published packages ([d3409da](https://github.com/MongoCamp/mongocamp-nuxt/commit/d3409da))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v4.0.5
 
 [compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.4...v4.0.5)
