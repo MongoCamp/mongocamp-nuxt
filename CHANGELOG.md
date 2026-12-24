@@ -1,6 +1,22 @@
 # Changelog
 
 
+## v4.0.3
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.2...v4.0.3)
+
+### 🩹 Fixes
+
+- **security:** Close the gaps of the 4.0 server review ([d9f5814](https://github.com/MongoCamp/mongocamp-nuxt/commit/d9f5814))
+
+### 📖 Documentation
+
+- Rewrite readme and docs for the standalone server, add license and 4.0 migration guide ([5916b31](https://github.com/MongoCamp/mongocamp-nuxt/commit/5916b31))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v4.0.2
 
 [compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.1...v4.0.2)
