@@ -66,6 +66,51 @@ function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof MongoServerError && [11000, 11001].includes(Number(error.code?.valueOf()))
 }
 
+/** Inserts a document of the first start; false when another instance inserted it first (duplicate key on a unique index). */
+async function insertUnlessDuplicate(collection: Collection, document: Document): Promise<boolean> {
+  try {
+    await collection.insertOne(document)
+    return true
+  }
+  catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+/** 4.0.6: the start fails on documents that share a value of a field that must be unique; the message names them and the fix. */
+export class DuplicateBootstrapDataError extends Error {
+  constructor(readonly collection: string, readonly field: string, readonly values: unknown[], options?: ErrorOptions) {
+    const list = values.map(value => JSON.stringify(value)).join(', ')
+    super(`[mongocamp] the collection ${collection} has several documents with the same ${field} (${list}), so its unique index on ${field} `
+      + `cannot be created and the server does not start. Several instances that started at the same time on an empty database with a version `
+      + `before 4.0.6 can leave such a second user admin. Nothing was deleted: remove the extra documents by hand, keeping the one you can `
+      + `log in with (db.getCollection('${collection}').find({ ${field}: { $in: [${list}] } })), then start again.`, options)
+    this.name = 'DuplicateBootstrapDataError'
+  }
+}
+
+/** The unique index on one field (idempotent); documents that share a value give a `DuplicateBootstrapDataError` (nothing is deleted). */
+async function createUniqueIndex(collection: Collection, field: string): Promise<void> {
+  try {
+    await collection.createIndex({ [field]: 1 }, { unique: true })
+  }
+  catch (error) {
+    if (!isDuplicateKeyError(error)) {
+      throw error
+    }
+    const duplicates = await collection.aggregate([
+      { $group: { _id: `$${field}`, count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+      { $sort: { _id: 1 } },
+      { $limit: 20 },
+    ]).toArray()
+    throw new DuplicateBootstrapDataError(collection.collectionName, field, duplicates.map(duplicate => duplicate._id), { cause: error })
+  }
+}
+
 /** The shortest `AUTH_ADMIN_PASSWORD`: the length of the generated one. */
 const MinAdminPasswordLength = 10
 const alphanumeric = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
@@ -101,8 +146,16 @@ export class MongoAuthHolder implements AuthHolder {
     return this.database.db().collection(this.database.internalCollectionName('roles'))
   }
 
-  /** Creates the indexes and, for an empty user collection, the user `admin` with a random password that is printed once. */
+  /**
+   * Creates the indexes and, for an empty user collection, the user `admin` with a random password that is printed once.
+   *
+   * 4.0.6: several instances may start at once on an empty database (`replicas: 2`). The unique indexes come first, so only one of them
+   * can insert `admin` (and `adminRole`); the others get a duplicate key, start normally and print nothing. Before, each instance inserted
+   * its own `admin` and all of them failed to start on the unique index, at every restart.
+   */
   async createIndicesAndInitData(log: (message: string) => void = console.info, warn: (message: string) => void = console.warn): Promise<void> {
+    await createUniqueIndex(this.users, 'userId')
+    await createUniqueIndex(this.rolesCollection, 'name')
     if (await this.users.countDocuments({}, { limit: 1 }) === 0) {
       // AUTH_ADMIN_PASSWORD (security review C9) is the password of the first administrator and is never printed; without it one is made
       const given = this.config.optional(ConfigKeys.AuthAdminPassword)
@@ -111,9 +164,9 @@ export class MongoAuthHolder implements AuthHolder {
         throw new ConfigurationError(ConfigKeys.AuthAdminPassword, `must have at least ${MinAdminPasswordLength} characters`)
       }
       const password = provided ? given : randomAlphanumeric(10)
-      await this.users.insertOne({ userId: 'admin', password: await hashPassword(password), apiKey: null, roles: ['adminRole'] })
+      const inserted = await insertUnlessDuplicate(this.users, { userId: 'admin', password: await hashPassword(password), apiKey: null, roles: ['adminRole'] })
       if (!(await findRole(this, 'adminRole'))) {
-        await this.rolesCollection.insertOne({
+        await insertUnlessDuplicate(this.rolesCollection, {
           name: 'adminRole',
           isAdmin: true,
           collectionGrants: [
@@ -122,12 +175,16 @@ export class MongoAuthHolder implements AuthHolder {
           ],
         })
       }
-      log(provided
-        ? 'user admin created with the password of AUTH_ADMIN_PASSWORD'
-        : ['****************************************', '* user: admin', `* Password: ${password}`, '****************************************'].join('\n'))
+      if (!inserted) {
+        // another instance that started at the same time created it (and printed its password)
+        log('user admin was created by another instance that started at the same time')
+      }
+      else {
+        log(provided
+          ? 'user admin created with the password of AUTH_ADMIN_PASSWORD'
+          : ['****************************************', '* user: admin', `* Password: ${password}`, '****************************************'].join('\n'))
+      }
     }
-    await this.users.createIndex({ userId: 1 }, { unique: true })
-    await this.rolesCollection.createIndex({ name: 1 }, { unique: true })
     await this.createApiKeyIndex(warn, log)
     await this.createApiKeyHashIndex(warn)
     await this.hashApiKeys(warn, log)

@@ -1,5 +1,5 @@
 import type { Collection, Document } from 'mongodb'
-import { Double, Int32, Long } from 'mongodb'
+import { Double, Int32, Long, MongoServerError } from 'mongodb'
 import type { MongocampDatabase } from '../database'
 import type { EventBus } from '../events/bus'
 import type { MongocampLogger } from '../logger'
@@ -112,6 +112,10 @@ export function toStored(type: ConfigType, value: unknown): unknown {
   return type === 'Duration' && typeof value === 'number' ? formatDuration(value) : value
 }
 
+function isDuplicateKeyError(error: unknown): boolean {
+  return error instanceof MongoServerError && Number(error.code?.valueOf()) === 11000
+}
+
 function invalidValue(key: string, type: ConfigType, detail = ''): MongocampError {
   return MongocampError.badRequest(`invalid value for configuration ${key} of type ${type}${detail ? `: ${detail}` : ''}`)
 }
@@ -166,7 +170,16 @@ export class ConfigPersistence {
         comment: '',
         needsRestartForActivation: definition.needsRestartForActivation,
       }
-      await this.collection.updateOne({ key: definition.key }, { $setOnInsert: document }, { upsert: true })
+      try {
+        await this.collection.updateOne({ key: definition.key }, { $setOnInsert: document }, { upsert: true })
+      }
+      catch (error) {
+        // 4.0.6: another instance that starts at the same time inserted the key first (its generated AUTH_SECRET); `refresh` below reads
+        // the stored value, so all instances use the same one
+        if (!isDuplicateKeyError(error)) {
+          throw error
+        }
+      }
     }
     await this.warnUnmarkedNonDefaults()
     await this.refresh(true)

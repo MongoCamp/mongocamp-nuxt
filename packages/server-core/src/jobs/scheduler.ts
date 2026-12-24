@@ -95,7 +95,15 @@ export class JobScheduler {
   async initialize(): Promise<void> {
     await this.collection.createIndex({ group: 1, name: 1 }, { unique: true })
     const { group, name } = CleanUpTokenJob
-    await this.collection.updateOne({ group, name }, { $setOnInsert: { ...CleanUpTokenJob } }, { upsert: true })
+    try {
+      await this.collection.updateOne({ group, name }, { $setOnInsert: { ...CleanUpTokenJob } }, { upsert: true })
+    }
+    catch (error) {
+      // 4.0.6: another instance that starts at the same time inserted it first
+      if (!(error instanceof MongoServerError && Number(error.code?.valueOf()) === 11000)) {
+        throw error
+      }
+    }
     await this.refresh()
     if (this.options.refresh !== false) {
       this.timer = setInterval(() => {
