@@ -13,7 +13,7 @@ RUN pnpm install --frozen-lockfile --filter mongocamp-nitro-server... \
   && mkdir /backups
 
 # .output holds the whole server (bundled dependencies, no node_modules)
-FROM denoland/deno:distroless-2.6.0
+FROM denoland/deno:distroless-2.9.9
 WORKDIR /opt/mongocamp
 COPY --from=build /workspace/apps/server/.output ./
 # 2.11.0: the readiness check of the image (no curl in distroless)
