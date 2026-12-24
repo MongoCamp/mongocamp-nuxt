@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v4.0.2
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.1...v4.0.2)
+
+### 🩹 Fixes
+
+- **release:** Add repository fields to the workspace packages ([a5a1616](https://github.com/MongoCamp/mongocamp-nuxt/commit/a5a1616))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v4.0.1
 
 [compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.0...v4.0.1)
