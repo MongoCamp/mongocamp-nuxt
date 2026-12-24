@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v4.0.4
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.3...v4.0.4)
+
+### ✅ Tests
+
+- **security:** Accept the MongoDB error for refused getField shapes on older versions ([f895edd](https://github.com/MongoCamp/mongocamp-nuxt/commit/f895edd))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v4.0.3
 
 [compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.2...v4.0.3)
