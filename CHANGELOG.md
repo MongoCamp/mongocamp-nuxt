@@ -1,6 +1,23 @@
 # Changelog
 
 
+## v4.0.5
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.4...v4.0.5)
+
+### 🩹 Fixes
+
+- **backup:** Keep good backups when a run fails and restore with replace atomically ([9a79129](https://github.com/MongoCamp/mongocamp-nuxt/commit/9a79129))
+- **client:** Close the races of token refresh, live updates and the standalone client ([d60f385](https://github.com/MongoCamp/mongocamp-nuxt/commit/d60f385))
+
+### 📖 Documentation
+
+- List the 4.0.5 fixes in features by version ([9031967](https://github.com/MongoCamp/mongocamp-nuxt/commit/9031967))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v4.0.4
 
 [compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.3...v4.0.4)
