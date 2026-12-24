@@ -5,7 +5,7 @@ import { useSidebar } from 'vitepress-openapi'
 const spec = JSON.parse(readFileSync(new URL('../public/openapi.json', import.meta.url), 'utf8'))
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 
-const repository = 'https://github.com/MongoCamp/nuxt-mongocamp-server'
+const repository = 'https://github.com/MongoCamp/mongocamp-nuxt'
 
 const apiSidebar = useSidebar({ spec, linkPrefix: '/api/operations/' })
 
@@ -13,16 +13,16 @@ export default defineConfig({
   lang: 'en-US',
   title: 'MongoCamp',
   description: 'MongoDB over REST: a Nuxt module with an embedded server, and a standalone server, on Nitro 3.',
-  base: '/nuxt-mongocamp-server/',
+  base: '/mongocamp-nuxt/',
   cleanUrls: true,
   // the app of the tutorial is a Nuxt app next to its pages, not a part of the site
   srcExclude: ['tutorial/app/**'],
   lastUpdated: true,
 
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/nuxt-mongocamp-server/logo-nuxt-small.svg' }],
-    ['link', { rel: 'alternate icon', href: '/nuxt-mongocamp-server/favicon.ico' }],
-    ['link', { rel: 'apple-touch-icon', href: '/nuxt-mongocamp-server/apple-touch-icon.png' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/mongocamp-nuxt/logo-nuxt-small.svg' }],
+    ['link', { rel: 'alternate icon', href: '/mongocamp-nuxt/favicon.ico' }],
+    ['link', { rel: 'apple-touch-icon', href: '/mongocamp-nuxt/apple-touch-icon.png' }],
   ],
 
   // the operation pages of the REST API are one dynamic route: their title is the summary of the operation

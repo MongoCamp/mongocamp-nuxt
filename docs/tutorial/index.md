@@ -15,7 +15,7 @@ In ten short steps you build a Nuxt app with customers and orders, and use every
 | [9. Server code](./09-server-code) | a route that places orders | `useMongocampServerCollection` |
 | [10. Going to production](./10-production) | server rendering, limits | what to set before going live |
 
-The finished app is in the repository at [`docs/tutorial/app`](https://github.com/MongoCamp/nuxt-mongocamp-server/tree/main/docs/tutorial/app). Every code block of these pages is taken from its files, and a test runs the app and checks what each step says. So the code here is the code that works.
+The finished app is in the repository at [`docs/tutorial/app`](https://github.com/MongoCamp/mongocamp-nuxt/tree/main/docs/tutorial/app). Every code block of these pages is taken from its files, and a test runs the app and checks what each step says. So the code here is the code that works.
 
 ## Before you start
 

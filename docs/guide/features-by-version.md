@@ -1,6 +1,6 @@
 # Features by Version
 
-What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/nuxt-mongocamp-server/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
+What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/mongocamp-nuxt/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
 
 ## 3.6 — security review
 

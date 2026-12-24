@@ -1,6 +1,6 @@
 # REST API
 
-This reference is generated from the OpenAPI spec of the server ([`openapi/docs.yaml`](https://github.com/MongoCamp/nuxt-mongocamp-server/blob/main/openapi/docs.yaml), [download as JSON](/openapi.json){target="_blank"}). Pick an operation in the sidebar. The operations are grouped like the clients of [`useMongocampApi()`](/guide/client-composables#usemongocampapi):
+This reference is generated from the OpenAPI spec of the server ([`openapi/docs.yaml`](https://github.com/MongoCamp/mongocamp-nuxt/blob/main/openapi/docs.yaml), [download as JSON](/openapi.json){target="_blank"}). Pick an operation in the sidebar. The operations are grouped like the clients of [`useMongocampApi()`](/guide/client-composables#usemongocampapi):
 
 | Group | Client | Content |
 | --- | --- | --- |

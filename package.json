@@ -1,6 +1,14 @@
 {
   "name": "@mongocamp/nuxt",
   "version": "4.0.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MongoCamp/mongocamp-nuxt.git"
+  },
+  "homepage": "https://mongocamp.github.io/mongocamp-nuxt/",
+  "bugs": {
+    "url": "https://github.com/MongoCamp/mongocamp-nuxt/issues"
+  },
   "license": "MIT",
   "type": "module",
   "exports": {

@@ -5,7 +5,7 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const site = 'https://mongocamp.github.io/nuxt-mongocamp-server'
+const site = 'https://mongocamp.github.io/mongocamp-nuxt'
 const sections = [
   ['guide', 'Guide (Nuxt module)'],
   ['server', 'Server (REST API, declared collections, auth)'],

@@ -6,7 +6,7 @@
 
 Nuxt module wrapping a generated OpenAPI client for [MongoCamp](https://mongocamp.io), with composables for browser-session auth and server-side API-key/bearer auth.
 
-📖 **Documentation: [mongocamp.github.io/nuxt-mongocamp-server](https://mongocamp.github.io/nuxt-mongocamp-server/)**
+📖 **Documentation: [mongocamp.github.io/mongocamp-nuxt](https://mongocamp.github.io/mongocamp-nuxt/)**
 
 ## MongoCamp Server
 
@@ -47,7 +47,7 @@ export default defineNuxtConfig({
 })
 ```
 
-The connection and every other setting are environment variables (all of them in the [configuration reference](https://mongocamp.github.io/nuxt-mongocamp-server/server/configuration)):
+The connection and every other setting are environment variables (all of them in the [configuration reference](https://mongocamp.github.io/mongocamp-nuxt/server/configuration)):
 
 | Env | Default | Description |
 | --- | --- | --- |
@@ -81,7 +81,7 @@ write or refuse it by throwing a `MongocampError`.
 
 A file in `server/mongocamp/` declares a collection with any Standard Schema library (Zod 4, Valibot, ArkType). The schema types the
 documents on the client, validates the documents written through the API and becomes the `$jsonSchema` validator of the collection in
-MongoDB ([docs](https://mongocamp.github.io/nuxt-mongocamp-server/server/declared-collections)):
+MongoDB ([docs](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections)):
 
 ```ts
 // server/mongocamp/orders.ts
@@ -102,8 +102,8 @@ await orders.insert({ customer: 'Ada', createdAt: new Date() })
 ```
 
 Since 2.3 a declaration also switches behaviours on, one flag each — what Mongoose users know from `{ timestamps: true }`, `__v` and
-plugins, plus per-document ownership and live data in the browser ([behaviours](https://mongocamp.github.io/nuxt-mongocamp-server/server/declared-collections#behaviours),
-[coming from Mongoose](https://mongocamp.github.io/nuxt-mongocamp-server/guide/coming-from-mongoose)):
+plugins, plus per-document ownership and live data in the browser ([behaviours](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#behaviours),
+[coming from Mongoose](https://mongocamp.github.io/mongocamp-nuxt/guide/coming-from-mongoose)):
 
 ```ts
 export default defineMongocampCollection({
@@ -123,8 +123,8 @@ const { documents, status } = useMongocampLive('orders', { filter: 'status:open'
 ```
 
 Since 2.4 the declaration also holds the indexes and the references to other collections — Mongoose's `index` and `populate`
-([indexes](https://mongocamp.github.io/nuxt-mongocamp-server/server/declared-collections#indexes),
-[relations](https://mongocamp.github.io/nuxt-mongocamp-server/server/declared-collections#relations)):
+([indexes](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#indexes),
+[relations](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#relations)):
 
 ```ts
 export default defineMongocampCollection({
