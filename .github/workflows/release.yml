@@ -58,6 +58,8 @@ jobs:
       - run: npm run dev:prepare
       - run: npm run prepack
 
+      # no token: npm trusted publishing (OIDC, id-token: write) is configured for each package on npmjs.com
+      # (repository MongoCamp/mongocamp-nuxt, workflow release.yml); provenance is attached automatically
       - name: Publish to npm
         run: >
           pnpm -r --include-workspace-root
@@ -65,8 +67,6 @@ jobs:
           --filter @mongocamp/client
           --filter @mongocamp/nuxt
           publish --access public --no-git-checks --tag "$NPM_TAG"
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: GitHub release
         run: npx changelogen gh release "$GITHUB_REF_NAME"
