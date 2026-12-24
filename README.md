@@ -2,34 +2,31 @@
   <img src="docs/public/logo-nuxt-text.svg" alt="MongoCamp Nuxt" height="96">
 </p>
 
-# Nuxt Mongocamp Module
+# MongoCamp for Nuxt and Node
 
-Nuxt module wrapping a generated OpenAPI client for [MongoCamp](https://mongocamp.io), with composables for browser-session auth and server-side API-key/bearer auth.
+MongoCamp is a REST API server for MongoDB, written in TypeScript on Nitro 3. It adds what a browser application needs on top of a
+plain database: users, roles and grants per collection, token, API key and Basic auth, Lucene filters, paging, aggregation, GridFS files,
+import and export, events and jobs, live updates, and one OpenAPI contract. Run it **embedded** in the Nitro of your Nuxt app through the
+module `@mongocamp/nuxt`, or **standalone** as a small Docker image. The module also brings a generated, typed client and composables
+(session auth, search, collections, files, admin), and can act as a client for an external MongoCamp server.
 
-📖 **Documentation: [mongocamp.github.io/mongocamp-nuxt](https://mongocamp.github.io/mongocamp-nuxt/)**
+The server (`@mongocamp/server-core`) replaces the former Scala MongoCamp server.
 
-## MongoCamp Server
+**Documentation: [mongocamp.github.io/mongocamp-nuxt](https://mongocamp.github.io/mongocamp-nuxt/)**
 
-The module works in two modes:
+## Quick start
 
-- **Embedded server** (`server.enabled`): the MongoCamp API runs inside the Nitro of your application (`@mongocamp/server-core`). No second application is needed.
-- **External server**: the module is a client for a running server at `url`.
-
-The module runs on **Nitro 3 / h3 2**. Nuxt 4.7 builds with Nitro 3 (`@nuxt/nitro-v3-server`) when the application declares `nitro`:
+Add the module and `nitro` to a Nuxt 4.7 application. Declaring `nitro` makes Nuxt build with Nitro 3, which the module requires:
 
 ```bash
 pnpm add @mongocamp/nuxt nitro
 ```
 
-In external mode, this module is a client for a MongoCamp server: the [standalone server](#standalone-server) of this repository or another application that embeds it. It provides authentication, user/role management, and collection, document, index and file APIs. The OpenAPI client in this module is generated from the server's OpenAPI spec (`openapi/docs.yaml`), so module and server should have the same version.
+Start a MongoDB and switch the embedded server on:
 
-## Nuxt UI MongoCamp
-
-[nuxt-ui-mongocamp](https://github.com/sfxcode/nuxt-ui-mongocamp) is a companion project built on [Nuxt UI](https://ui.nuxt.com) that provides a user interface for MongoCamp. See its repository for setup and usage.
-
-## Setup
-
-### Embedded server
+```bash
+docker run -d -p 27017:27017 mongo:7
+```
 
 ```ts
 // nuxt.config.ts
@@ -37,248 +34,140 @@ export default defineNuxtConfig({
   modules: ['@mongocamp/nuxt'],
   mongocamp: {
     server: {
-      enabled: true,
-      // prefix: '/api/mongocamp-server', the url of the clients defaults to it
+      enabled: true, // the API is served under /api/mongocamp-server
       config: { CONNECTION_DATABASE: 'mongocamp' },
-      // requestLogging: true, metrics: true,
     },
     refreshToken: true,
   },
 })
 ```
 
-The connection and every other setting are environment variables (all of them in the [configuration reference](https://mongocamp.github.io/mongocamp-nuxt/server/configuration)):
+The connection uses the `CONNECTION_*` environment variables (default `localhost:27017`) or a full connection string in
+`NUXT_MONGOCAMP_SERVER_CONNECTION_URI`. On the first start (with the first request) the server creates the user `admin` and prints its
+random password to the log (or set `AUTH_ADMIN_PASSWORD` beforehand).
 
-| Env | Default | Description |
-| --- | --- | --- |
-| `CONNECTION_HOST`, `CONNECTION_PORT` | `localhost`, `27017` | MongoDB server (or `NUXT_MONGOCAMP_SERVER_CONNECTION_URI` for a full connection string) |
-| `CONNECTION_DATABASE` | `mongocamp` | default database |
-| `CONNECTION_USERNAME`, `CONNECTION_PASSWORD`, `CONNECTION_AUTHDB` | —, —, `admin` | credentials of the database user |
-| `AUTH_HANDLER` | `mongo` | users and roles in `mc_users` / `mc_roles` (`static`: `AUTH_USERS`, `AUTH_ROLES`) |
-| `AUTH_SECRET` | random, stored | secret of the tokens (stored in `mc_configuration`, shared by all instances) |
-| `AUTH_EXPIRING_DURATION` | `6h` | lifetime of a token |
-| `JOBS_ENABLED` | `true` | `false`: this instance does not run the jobs on their schedule (several instances) |
+```vue
+<script setup lang="ts">
+const { login, isLoggedIn } = useMongocampAuth()
+const { documents, load } = usePaginatedFind('books', { filter: 'year:[2000 TO *]', sort: ['-year'], rowsPerPage: 20 })
 
-At the first start the user `admin` is created with a random password that is printed to the log.
+async function signIn() {
+  await login('admin', 'the-password-from-the-log')
+  await load()
+}
+</script>
 
-Extensions are Nitro 3 plugins: every event of the server is a Nitro hook `mongocamp:<event>`, and `mongocamp:ready` hands over the
-started server (features, job handlers, direct access). In server routes `useMongocampCore()` gives the same server.
+<template>
+  <button v-if="!isLoggedIn" @click="signIn">Login</button>
+  <ul v-else>
+    <li v-for="book in documents" :key="documentId(book)">{{ book.title }}</li>
+  </ul>
+</template>
+```
+
+Full walkthrough: [Getting Started](https://mongocamp.github.io/mongocamp-nuxt/guide/getting-started) and the
+[tutorial](https://mongocamp.github.io/mongocamp-nuxt/tutorial/).
+
+## Two ways to run it
+
+```text
+Embedded:   Browser ──▶ Nuxt app (Nitro) ──▶ /api/mongocamp-server/** ──▶ server core ──▶ MongoDB
+External:   Browser ──▶ Nuxt app ─────────────────────────────▶ MongoCamp server ──▶ MongoDB
+```
+
+- **Embedded** (`server.enabled: true`): the API runs inside your application under `server.prefix`. No second application to deploy;
+  during server-side rendering the calls are answered in-process.
+- **External**: the module is a client for a MongoCamp server at `url`, either the standalone server of this repository or another app
+  that embeds it. Module and server should have the same version.
 
 ```ts
-// server/plugins/audit.ts
-import { definePlugin } from 'nitro'
-
-export default definePlugin((nitroApp) => {
-  nitroApp.hooks.hook('mongocamp:ready', server => server.registerJobHandler('my.app.ReportJob', sendReport))
-  nitroApp.hooks.hook('mongocamp:document:delete', event => console.info(event.user.userId, event.collectionName, event.oldValues))
+// nuxt.config.ts, external server
+export default defineNuxtConfig({
+  modules: ['@mongocamp/nuxt'],
+  mongocamp: {
+    url: process.env.MONGOCAMP_URL, // e.g. http://localhost:8080
+    apiKey: process.env.MONGOCAMP_API_KEY, // optional, server side only
+    refreshToken: true,
+  },
 })
 ```
 
-Before-hooks (`mongocamp:document:beforeInsert`, `…:beforeReplace`, `…:beforeUpdate`, `…:beforeDelete`) are awaited and can change a
-write or refuse it by throwing a `MongocampError`.
-
-### Typed collections
-
-A file in `server/mongocamp/` declares a collection with any Standard Schema library (Zod 4, Valibot, ArkType). The schema types the
-documents on the client, validates the documents written through the API and becomes the `$jsonSchema` validator of the collection in
-MongoDB ([docs](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections)):
-
-```ts
-// server/mongocamp/orders.ts
-import { z } from 'zod'
-
-export default defineMongocampCollection({
-  name: 'orders',
-  schema: z.object({ customer: z.string().min(1), qty: z.int().min(1).default(1), createdAt: z.date() }),
-  validation: 'error', // 'warn' (default) logs invalid documents and writes them, 'off' does nothing
-})
-```
-
-```ts
-// in a component: typed, decoded documents; invalid writes throw with the fields in `issues`
-const orders = useMongocampCollection('orders')
-const open = await orders.find({ filter: 'qty:[2 TO *]' }) // { customer: string, qty: number, createdAt: Date }[]
-await orders.insert({ customer: 'Ada', createdAt: new Date() })
-```
-
-Since 2.3 a declaration also switches behaviours on, one flag each — what Mongoose users know from `{ timestamps: true }`, `__v` and
-plugins, plus per-document ownership and live data in the browser ([behaviours](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#behaviours),
-[coming from Mongoose](https://mongocamp.github.io/mongocamp-nuxt/guide/coming-from-mongoose)):
-
-```ts
-export default defineMongocampCollection({
-  name: 'orders',
-  schema,
-  timestamps: true, // createdAt, updatedAt (optionally createdBy, updatedBy, nested paths)
-  owner: true, // only the creator writes; reads 'own', 'all' or a function; others get 404
-  softDelete: true, // deletedAt, hidden everywhere, restore, withDeleted, purge
-  versioned: true, // an outdated write answers 409 with the stored document
-  audit: true, // before/after of every write, history(id)
-})
-```
-
-```ts
-// a live list: changes of other users appear (replica set: Server-Sent Events, else polling)
-const { documents, status } = useMongocampLive('orders', { filter: 'status:open' })
-```
-
-Since 2.4 the declaration also holds the indexes and the references to other collections — Mongoose's `index` and `populate`
-([indexes](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#indexes),
-[relations](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections#relations)):
-
-```ts
-export default defineMongocampCollection({
-  name: 'orders',
-  schema,
-  indexes: ['status', ['customerId', '-createdAt'], { fields: { number: 1 }, unique: true }], // created at the start
-  refs: { customerId: 'customers' },
-})
-```
-
-```ts
-const list = await useMongocampCollection('orders').find({ expand: ['customerId'] }) // customerId: Customer | null, read with your rights
-
-// server/api/orders.post.ts: the same rules as the API, for the caller of the request
-const orders = useMongocampServerCollection('orders', { user: event })
-await orders.insert({ customerId, total: 12.5 })
-```
-
-**Upgrading** from an older MongoCamp server or a 1.x version of this module: see the migration guides ([`docs/migration/to-2.0.md`](docs/migration/to-2.0.md), [`docs/migration/from-scala.md`](docs/migration/from-scala.md)).
-
-### Standalone server
-
-`apps/server` is the same server without Nuxt (Nitro 3), configured only by env and listening on `SERVER_INTERFACE:SERVER_PORT`
-(default `0.0.0.0:8080`):
+The **standalone server** ([`apps/server`](apps/server), [docs](docs/server/standalone.md)) is the same core on Nitro 3 without Nuxt,
+configured only by environment variables and listening on `0.0.0.0:8080` by default:
 
 ```bash
 docker build -f apps/server/Dockerfile -t mongocamp-nitro-server .
 docker run -p 8080:8080 -e CONNECTION_HOST=host.docker.internal mongocamp-nitro-server
 ```
 
-Every request is one JSON line on stdout ([evlog](https://www.evlog.dev) wide events with the fields of the server under `mongocamp`); a Nuxt application that uses `evlog/nuxt` gets the same fields for the embedded API.
+The image is distroless Node 24; Bun and Deno variants are in the same folder. The OpenAPI spec is served at `/docs/docs.yaml` and an API
+reference at `/docs` (`DOCS_SWAGGER`). Both modes use the same composables and the same generated client, so switching is a matter of
+configuration. Before going live, see the [production checklist](https://mongocamp.github.io/mongocamp-nuxt/server/production).
 
-`REQUESTLOGGING_ENABLED` and `METRICS_ENABLED` switch request logging and metrics on (a Nitro plugin of the app, `apps/server/plugins/features.ts`).
+## Features
 
-The image (distroless Node 24, about 214 MB, the server itself 3 MB) stops cleanly on `docker stop` (SIGTERM) and on `DELETE /system`.
+| Area | What you get | Docs |
+| --- | --- | --- |
+| Auth | Login, token refresh, API keys, Basic auth, users, roles and grants per collection and bucket; registration, verification, reset and login links (3.0) | [Auth](https://mongocamp.github.io/mongocamp-nuxt/server/auth), [Authentication](https://mongocamp.github.io/mongocamp-nuxt/guide/authentication) |
+| Documents | CRUD, Lucene and MongoDB filters, cursor paging, count, distinct, aggregation, import and export, indexes | [Documents](https://mongocamp.github.io/mongocamp-nuxt/server/documents), [Aggregation](https://mongocamp.github.io/mongocamp-nuxt/server/aggregation) |
+| Declared collections | A Standard Schema (Zod, Valibot, ArkType) types documents on the client, validates writes and becomes the `$jsonSchema` validator; timestamps, owner, soft delete, versions, audit, indexes, relations | [Declared collections](https://mongocamp.github.io/mongocamp-nuxt/server/declared-collections), [Coming from Mongoose](https://mongocamp.github.io/mongocamp-nuxt/guide/coming-from-mongoose) |
+| Live data | `useMongocampLive()`: lists kept in sync (Server-Sent Events on change streams, polling without a replica set) | [Client composables](https://mongocamp.github.io/mongocamp-nuxt/guide/client-composables) |
+| Files | GridFS buckets and files with metadata | [Files](https://mongocamp.github.io/mongocamp-nuxt/server/files) |
+| Typed values | Relaxed Extended JSON keeps ObjectIds, dates, decimals and big integers; `documentId`, `fromExtendedJson`, `toExtendedJson` | [Extended JSON](https://mongocamp.github.io/mongocamp-nuxt/guide/extended-json) |
+| Extensions | Nitro plugins on `mongocamp:*` hooks, jobs, custom routes, webhooks, MCP for AI clients, request logging and metrics | [Extensions](https://mongocamp.github.io/mongocamp-nuxt/extensions/) |
+| Server code | `useMongocampEventApi(event)`, `useMongocampServerCollection()`, `useMongocampCore()` in your server routes | [Server composables](https://mongocamp.github.io/mongocamp-nuxt/guide/server-composables) |
+| Tooling | Test helpers (`@mongocamp/server-core/testing`), the `mongocamp` CLI, Nuxt DevTools tab | [Testing, CLI & DevTools](https://mongocamp.github.io/mongocamp-nuxt/guide/tooling) |
 
-The spec is served at `/docs/docs.yaml` (`DOCS_OPENAPI`, default on) and an API reference UI at `/docs` (`DOCS_SWAGGER`).
+What each release added: [features by version](https://mongocamp.github.io/mongocamp-nuxt/guide/features-by-version). Every operation of
+the API: [REST API reference](https://mongocamp.github.io/mongocamp-nuxt/api/). All options of the `mongocamp` key:
+[module options](https://mongocamp.github.io/mongocamp-nuxt/guide/module-options); all server settings:
+[configuration](https://mongocamp.github.io/mongocamp-nuxt/server/configuration).
 
-### External server
+## Packages
 
-```ts
-// nuxt.config.ts
-export default defineNuxtConfig({
-  modules: ['@mongocamp/nuxt'],
-  mongocamp: {
-    url: process.env.MONGOCAMP_URL,
-    apiKey: process.env.MONGOCAMP_API_KEY, // optional, used by server composables
-    refreshToken: true,
-    tokenRefreshInterval: 60000,
-  },
-})
-```
+| Package | What it is |
+| --- | --- |
+| [`@mongocamp/nuxt`](https://www.npmjs.com/package/@mongocamp/nuxt) | The Nuxt module (configKey `mongocamp`): embedded server, generated client, client and server composables. `@mongocamp/nuxt/client` exports the generated client for scripts, proxies and other modules. |
+| [`@mongocamp/server-core`](https://www.npmjs.com/package/@mongocamp/server-core) | The server: the whole API as one web-standard `fetch(Request): Promise<Response>` handler, not tied to a framework. Includes the `mongocamp` CLI and test helpers. |
+| [`@mongocamp/client`](https://www.npmjs.com/package/@mongocamp/client) | A framework-free client for MongoCamp servers: the generated API, typed collections, batches, views and live updates. |
+| [`apps/server`](apps/server) | The standalone server (`mongocamp-nitro-server`, not published to npm): the core on Nitro 3, shipped as a Docker image. |
 
-### Module options
+All packages are versioned together (4.x) and published from GitHub Actions with npm trusted publishing and provenance.
 
-| Option                  | Type      | Default | Description                                                                                   |
-| ------------------------| --------- | ------- | ----------------------------------------------------------------------------------------------|
-| `url`                   | `string`  | —       | Base URL of the MongoCamp server. Required without the embedded server, which it defaults to.  |
-| `server.enabled`        | `boolean` | `false` | Runs the MongoCamp API inside this application.                                                |
-| `server.prefix`         | `string`  | `/api/mongocamp-server` | Path of the embedded API.                                                      |
-| `server.connectionUri`  | `string`  | —       | MongoDB connection string; better by env `NUXT_MONGOCAMP_SERVER_CONNECTION_URI`.                |
-| `server.config`         | `object`  | `{}`    | Settings by key (`CONNECTION_DATABASE`, ...); the env variables win.                           |
-| `server.jobs`           | `boolean` | `true`  | Runs the jobs (token cleanup, ...) on their schedule in this instance.                          |
-| `server.requestLogging` | `boolean` | `false` | Writes every request as a document of `mc_request_logging`.                                     |
-| `server.metrics`        | `boolean` | `false` | Serves `/system/monitoring/*` (also Prometheus text) and writes the metric snapshots.           |
-| `server.collectionsDir` | `string`  | `mongocamp` | Directory of the declared collections in `server/` (app and layers). With an external server: types only, when set. |
-| `apiKey`                | `string`  | —       | Optional. Stored server-side only; picked up automatically by `useMongocampApi(event)`.        |
-| `paginationSize`        | `number`  | `500`   | Default rows per page for search/list composables. Values below 10 fall back to the default.   |
-| `refreshToken`          | `boolean` | `false` | Whether the client auto-refreshes the session token on an interval after login.                |
-| `tokenRefreshInterval`  | `number`  | `30000` | Refresh interval in milliseconds. Values below 5000 fall back to the default (the runtime only rejects values below 1000, so an environment override can go lower, e.g. in tests). |
-| `sessionMaxAge`         | `number`  | `2592000` (30 days) | Max age in seconds of the `mongocamp-session` cookie. Values <= 0 fall back to the default.  |
+## Requirements
 
-A missing `url` throws during `nuxi dev`/`nuxi build`/`nuxi generate` (not during `nuxi prepare`, so IDE/type-stub generation still works without a configured backend).
+- Node.js `>=22.22.0` (`engines`); Node.js 24 LTS is recommended and used by the Docker image
+- Nuxt `>=4.7.0` with Nitro 3 (`nitro` as a dependency of the application)
+- MongoDB 6.0 or later (CI runs against MongoDB 7)
 
-### Client composables (`src/runtime/composables`)
+## Migrating
 
-| Composable                          | Purpose                                                                 |
-| ------------------------------------| ------------------------------------------------------------------------|
-| `useMongocampApi()`                 | Builds all 11 generated API clients, authenticated with the browser session token. A `401` response from any of them clears the local session automatically. |
-| `useMongocampAuth()`                | Login/logout, `isLoggedIn`, `userRoles`/`userGrants`, and token-refresh lifecycle. |
-| `useMongocampStorage()`             | The session cookie (`{ token, profile }`) backing auth state; SSR-safe.  |
-| `useMongocampUser()`                | Reactive current user profile, derived from `useMongocampStorage()` (read-only). |
-| `useMongocampUrl()`                 | The configured base URL.                                                |
-| `useMongocampSearch()`              | `find`/`findAll`/`findByField` document search helpers. `find(..., filterCaseInsensitive)` makes wildcards of the filter ignore the case (case-sensitive by default). |
-| `usePaginatedFind(collection, opts)`| Reactive pagination wrapper (`page`, `documents`, `pending`, `error`, `nextPage`/`previousPage`/`goToPage`); `opts.filterCaseInsensitive` as for `find`. |
-| `useMongocampCollection(name)`      | Typed and decoded documents of a declared collection (or `<T>(name)` for any other): `find`, `findPage`, `findById`, `insert`, `replace`, `update`, `remove`, `restore`, `history`, `isMine`, `paginated()`; `expand` of references (typed); versions sent automatically, errors with `status`, `issues`, `isConflict`, `current`. |
-| `useMongocampLive(name, opts)`      | A live list kept in sync with the server (Server-Sent Events on change streams, polling without a replica set). |
-| `useMongocampApiCollection(name)`   | Per-collection insert/update/delete/aggregate/schema helpers, `suggestValidator()`. |
-| `useMongocampApiCollections()`      | List collections/databases, database info.                             |
-| `useMongocampApiFiles()`            | Bucket and file upload/download/list helpers.                          |
-| `useMongocampApiJobs()`             | List/register/update/execute/delete scheduled jobs.                    |
-| `useMongocampApiAdmin()`            | User and role management.                                               |
+- **From `@sfxcode/nuxt-mongocamp-server`**: the `@sfxcode/*` packages are deprecated. 4.0 only renames them (install
+  `@mongocamp/nuxt`, `@mongocamp/server-core`, `@mongocamp/client`, update the `modules` entry and imports; the configKey `mongocamp` is
+  unchanged): [migration to 4.0](docs/migration/to-4.0.md). Coming from an older version, follow the guides in order:
+  [to 3.6](docs/migration/to-3.6.md), [to 3.0](docs/migration/to-3.0.md), [to 2.0](docs/migration/to-2.0.md).
+- **From the Scala MongoCamp server**: see [docs/migration/from-scala.md](docs/migration/from-scala.md).
 
-### Documents as Extended JSON
+## Nuxt UI MongoCamp
 
-The server returns documents as relaxed MongoDB Extended JSON: `{"_id": {"$oid": "…"}, "when": {"$date": "…"}}`. Send `extendedJson: 'plain'` for plain JSON (ids and dates as strings). Auto-imported helpers:
-
-| Helper                     | Purpose                                                                                                 |
-| ---------------------------| --------------------------------------------------------------------------------------------------------|
-| `documentId(docOrId)`      | The id as text (hex string of an ObjectId, the value of any other id).                                  |
-| `fromExtendedJson(doc)`    | Typed values: `ObjectId`, `Date`, `Decimal128`, …; integers beyond 2^53 as `bigint`.                    |
-| `toExtendedJson(doc)`      | Typed values back for an insert/update body; keeps texts that look like dates as texts.                 |
-
-### Server composables (`src/runtime/server/composables`)
-
-| Composable                                    | Purpose                                                                          |
-| -----------------------------------------------| -----------------------------------------------------------------------------------|
-| `useMongocampApi(event, token?)`               | Builds authenticated API clients using the module's `apiKey`, or the given `token` as a fallback. With the embedded server the calls are answered in-process. |
-| `useMongocampCore()`                           | The embedded server (`server.enabled` only) in server routes; plugins get it on the hook `mongocamp:ready`. |
-| `useMongocampServerApi(url, key?, token?)`     | Lower-level factory when you need to authenticate against a different URL/credential explicitly. |
-| `useMongocampServerCollection(name, { user })` | Typed documents of a collection in server code with the rules of the API (grants, scope, validation, behaviours, events) for the event's caller, a user id or `MongocampSystemUser` (2.4, embedded server). |
-
-```ts
-// server/api/mongocamp/users.ts
-import { defineHandler } from 'nitro'
-
-export default defineHandler((event) => {
-  const { adminApi } = useMongocampApi(event)
-  return adminApi.listUsers()
-})
-```
+[nuxt-ui-mongocamp](https://github.com/sfxcode/nuxt-ui-mongocamp) is a companion admin UI built on [Nuxt UI](https://ui.nuxt.com) on top
+of this module. See its repository for setup and usage.
 
 ## Development
 
-### Setup
+Requires Node.js 24, [pnpm](https://pnpm.io/installation) and a MongoDB for the tests (`docker run -d -p 27017:27017 mongo:7`).
 
-Install node:
-
-**Latest node LTS version required (24)**
-Use node manager like **nvm** to install.
-
-Install pnpm:
-[https://pnpm.io/installation](https://pnpm.io/installation)
-
-Install dependencies:
-
-```
+```bash
 pnpm install
+pnpm dev:prepare   # generate type stubs
+pnpm dev           # start the playground
+pnpm test          # run the tests
+pnpm docs:dev      # run the documentation site
 ```
 
-### Environment
+Repository layout, playground environment, scripts, changing the API and releases are described in
+[Contributing](docs/guide/development.md). Changes per release are in the [changelog](CHANGELOG.md).
 
-Create .env file in playground with your MongoCamp Parameter for client authentication and API access.
+## License
 
-```
-MONGOCAMP_URL=
-MONGOCAMP_ADMIN_USER=
-MONGOCAMP_ADMIN_PASSWORD=
-NITRO_MONGOCAMP_API_KEY=
-```
-
-### Run
-
-- Run `pnpm dev:prepare` to generate type stubs.
-- Use `pnpm dev` to start [playground](./playground) in development mode.
-
-
+MIT, see [LICENSE](LICENSE).

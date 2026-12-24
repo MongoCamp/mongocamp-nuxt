@@ -12,7 +12,7 @@ const apiSidebar = useSidebar({ spec, linkPrefix: '/api/operations/' })
 export default defineConfig({
   lang: 'en-US',
   title: 'MongoCamp',
-  description: 'MongoDB over REST: a Nuxt module with an embedded server, and a standalone server, on Nitro 3.',
+  description: 'MongoDB over REST: a TypeScript server on Nitro 3, embedded in Nuxt through a module or standalone, with a typed client and composables.',
   base: '/mongocamp-nuxt/',
   cleanUrls: true,
   // the app of the tutorial is a Nuxt app next to its pages, not a part of the site
@@ -55,6 +55,7 @@ export default defineConfig({
         text: `v${version}`,
         items: [
           { text: 'Features by Version', link: '/guide/features-by-version' },
+          { text: 'Migration to 4.0', link: '/migration/to-4.0' },
           { text: 'Migration to 3.6', link: '/migration/to-3.6' },
           { text: 'Migration to 3.0', link: '/migration/to-3.0' },
           { text: 'Migration to 2.0', link: '/migration/to-2.0' },
@@ -162,6 +163,7 @@ export default defineConfig({
         {
           text: 'Migration',
           items: [
+            { text: 'Migration to 4.0', link: '/migration/to-4.0' },
             { text: 'Migration to 3.6', link: '/migration/to-3.6' },
             { text: 'Migration to 3.0', link: '/migration/to-3.0' },
             { text: 'Migration to 2.0', link: '/migration/to-2.0' },

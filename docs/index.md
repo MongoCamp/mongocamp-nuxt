@@ -6,8 +6,8 @@ titleTemplate: MongoDB over REST for Nuxt and Node
 
 hero:
   name: MongoCamp
-  text: MongoDB over REST, inside your Nuxt app
-  tagline: A Nuxt module with an embedded REST server for MongoDB, plus the same server standalone. Built on Nitro 3.
+  text: MongoDB over REST, in your Nuxt app or standalone
+  tagline: A TypeScript REST server for MongoDB on Nitro 3. Embed it in your Nuxt app through the module, or run it standalone. With a typed client and composables.
   image:
     src: /logo-nuxt.svg
     alt: MongoCamp Nuxt

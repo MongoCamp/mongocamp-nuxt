@@ -1,5 +1,7 @@
 # Getting Started
 
+The Nuxt module `@mongocamp/nuxt` either serves the MongoCamp server from your application ([option A](#option-a-embedded-server)) or connects to a MongoCamp server that runs elsewhere ([option B](#option-b-external-server)). To run the server without Nuxt, see [Standalone & Docker](/server/standalone).
+
 ## Install
 
 Add the module and `nitro` to your Nuxt 4.7 application. Declaring `nitro` makes Nuxt build with Nitro 3 (`@nuxt/nitro-v3-server`), and the module needs that:

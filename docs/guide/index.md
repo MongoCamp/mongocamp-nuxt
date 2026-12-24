@@ -1,13 +1,14 @@
 # What is MongoCamp?
 
-MongoCamp is a REST API for MongoDB. It adds what a browser application needs on top of a plain database: users, roles and grants per collection, filters as text (Lucene), paging headers, file storage, import and export, and a stable OpenAPI contract.
+MongoCamp is a REST API server for MongoDB, written in TypeScript (it replaces the former Scala MongoCamp server). It adds what a browser application needs on top of a plain database: users, roles and grants per collection, filters as text (Lucene), paging headers, file storage, import and export, and a stable OpenAPI contract. The server runs embedded in the Nitro of a Nuxt app or standalone, and comes with a generated, typed client and composables.
 
-This repository has three parts:
+This repository has four parts:
 
 | Package | What it is |
 | --- | --- |
-| [`@mongocamp/nuxt`](https://www.npmjs.com/package/@mongocamp/nuxt) | The **Nuxt module**: a generated OpenAPI client, composables for session auth and server-side API key auth, and optionally the embedded server. |
 | [`@mongocamp/server-core`](https://www.npmjs.com/package/@mongocamp/server-core) | The **server core**: the whole API as one web-standard `fetch(Request): Promise<Response>` handler. It is not tied to a framework. |
+| [`@mongocamp/nuxt`](https://www.npmjs.com/package/@mongocamp/nuxt) | The **Nuxt module**: embeds the server in your app's Nitro (`server.enabled`) or connects to an external one, with a generated OpenAPI client and composables for session auth and server-side API key auth. |
+| [`@mongocamp/client`](https://www.npmjs.com/package/@mongocamp/client) | The **client without Nuxt**: the generated API, typed collections, batches, views and live updates ([details](/guide/tooling#a-client-without-nuxt)). |
 | `apps/server` (`mongocamp-nitro-server`) | The **standalone server**: the core on Nitro 3, configured by environment variables, shipped as a Docker image. |
 
 ## Two ways to use the module
@@ -32,6 +33,6 @@ Running an older MongoCamp server or a 1.x version of this module? The [migratio
 
 ## Requirements
 
-- Node.js 24 (current LTS)
+- Node.js 22.22 or later; Node.js 24 (current LTS) is recommended
 - Nuxt 4.7 or later, building with **Nitro 3** (the application declares `nitro` as a dependency)
 - MongoDB 6.0 or later (CI runs against MongoDB 7)

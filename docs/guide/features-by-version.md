@@ -2,6 +2,10 @@
 
 What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/mongocamp-nuxt/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
 
+## 4.0 — @mongocamp packages
+
+The packages moved to the `@mongocamp` npm scope: `@mongocamp/nuxt`, `@mongocamp/server-core` and `@mongocamp/client`. The code is the same as 3.7; only the names changed, see the [migration guide](/migration/to-4.0). Releases are published from GitHub Actions with npm trusted publishing and provenance.
+
 ## 3.6 — security review
 
 The release closes ways around the rules of 3.5; the changes that refuse requests are in the [migration guide](/migration/to-3.6) (back up the database first: the api keys are hashed at the first start).
