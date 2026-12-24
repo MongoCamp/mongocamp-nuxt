@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Decimal128, Double, Int32, Long, MongoClient, ObjectId } from 'mongodb'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { gzipSync } from 'node:zlib'
+import { Collection, Decimal128, Double, GridFSBucket, Int32, Long, MongoClient, ObjectId } from 'mongodb'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { MongocampServer } from '../src'
 import { createMongocampServer, listBackups, MemoryRateLimitStore, migrations, parseRateLimit, restoreBackup, runBackup } from '../src'
 import { clientAddress } from '../src/http/rate-limit'
@@ -334,5 +337,165 @@ describe.runIf(await reachable())('backup and restore', () => {
     finally {
       await other.close()
     }
+  })
+
+  // 4.0.5: failed and incomplete backups, restore with replace through a temporary collection
+  const backupId = (at: Date) => `${at.toISOString().replace(/[:.]/g, '-')}-${randomBytes(3).toString('hex')}`
+  const storages = [
+    {
+      kind: 'directory',
+      start: async () => {
+        const base = await mkdtemp(join(tmpdir(), 'mongocamp-backup-partial-'))
+        const server = await createMongocampTestServer({ config: { BACKUP_DIRECTORY: base, BACKUP_RETENTION: 2 } })
+        return {
+          server,
+          // a backup that never finished: files, no manifest
+          partial: async (id: string) => {
+            await mkdir(join(base, id), { recursive: true })
+            await writeFile(join(base, id, 'mc_things.ndjson.gz'), gzipSync('{"n":1}\n'))
+          },
+          ids: async () => (await readdir(base)).sort(),
+          close: async () => {
+            await server.close()
+            await rm(base, { recursive: true, force: true })
+          },
+        }
+      },
+    },
+    {
+      kind: 'GridFS',
+      start: async () => {
+        const server = await createMongocampTestServer({ config: { BACKUP_RETENTION: 2 } })
+        const db = server.core.context.database.db()
+        const bucketName = server.core.context.database.internalCollectionName('backups')
+        return {
+          server,
+          partial: async (id: string) => {
+            await pipeline(Readable.from([gzipSync('{"n":1}\n')]), new GridFSBucket(db, { bucketName }).openUploadStream(`${id}/mc_things.ndjson.gz`, { metadata: { backupId: id } }))
+          },
+          ids: async () => (await db.collection(`${bucketName}.files`).distinct('metadata.backupId')).map(String).sort(),
+          close: () => server.close(),
+        }
+      },
+    },
+  ]
+
+  it.each(storages)('the retention counts only complete backups and never removes them for partial ones ($kind)', async ({ start }) => {
+    const storage = await start()
+    try {
+      await storage.server.core.context.database.db().collection('mc_things').insertOne({ n: 1 })
+      const good = [(await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id, (await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id]
+      // younger partial backups (newer than the good ones, maybe still running elsewhere)
+      const partial = [backupId(new Date()), backupId(new Date(Date.now() + 1))]
+      for (const id of partial) {
+        await storage.partial(id)
+      }
+      const newest = (await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id
+      expect((await listBackups(storage.server.core.context)).map(manifest => manifest.id)).toEqual([newest, good[1]])
+      expect(await storage.ids()).toEqual([good[1], ...partial, newest].sort())
+    }
+    finally {
+      await storage.close()
+    }
+  })
+
+  it.each(storages)('the retention removes a partial backup older than a day and leaves a young one ($kind)', async ({ start }) => {
+    const storage = await start()
+    try {
+      await storage.server.core.context.database.db().collection('mc_things').insertOne({ n: 1 })
+      const good = (await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id
+      const old = backupId(new Date(Date.now() - 25 * 60 * 60 * 1000))
+      const young = backupId(new Date(Date.now() - 60 * 60 * 1000))
+      await storage.partial(old)
+      await storage.partial(young)
+      const id = (await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id
+      expect(await storage.ids()).toEqual([young, good, id].sort())
+    }
+    finally {
+      await storage.close()
+    }
+  })
+
+  it.each(storages)('a failed backup leaves no files and runs no retention ($kind)', async ({ start }) => {
+    const storage = await start()
+    const db = storage.server.core.context.database.db()
+    const find = Collection.prototype.find
+    // the second collection fails while it is read
+    const spy = vi.spyOn(Collection.prototype, 'find').mockImplementation(function (this: Collection, ...args: Parameters<Collection['find']>) {
+      if (this.collectionName !== 'mc_failing') {
+        return find.apply(this, args)
+      }
+      return (async function* () {
+        yield { n: 1 }
+        throw new Error('lost connection')
+      })() as never
+    })
+    try {
+      await db.collection('mc_things').insertOne({ n: 1 })
+      await db.collection('mc_failing').insertOne({ n: 1 })
+      const good = [(await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id, (await runBackup(storage.server.core.context, { collections: ['mc_things'] }))!.id]
+      for (let i = 0; i < 3; i++) {
+        await expect(runBackup(storage.server.core.context, { collections: ['mc_things', 'mc_failing'] })).rejects.toThrow(/lost connection/)
+      }
+      expect(await storage.ids()).toEqual(good.sort())
+      expect((await listBackups(storage.server.core.context)).map(manifest => manifest.id)).toEqual([...good].reverse())
+    }
+    finally {
+      spy.mockRestore()
+      await storage.close()
+    }
+  })
+
+  it('a restore with replace from a corrupt backup leaves the collection untouched and no temporary collection', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'mongocamp-backup-corrupt-'))
+    const other = await createMongocampTestServer({ config: { BACKUP_DIRECTORY: base } })
+    try {
+      const db = other.core.context.database.db()
+      await db.createCollection('orders', { validator: { $jsonSchema: { bsonType: 'object', required: ['item'] } } })
+      await db.collection('orders').createIndex({ item: 1 }, { unique: true, name: 'item_unique' })
+      // more than one batch, so documents are inserted before the error
+      await db.collection('orders').insertMany(Array.from({ length: 2500 }, (_, i) => ({ item: `item-${i}`, text: randomBytes(16).toString('hex') })))
+      const manifest = (await runBackup(other.core.context, { collections: ['orders'] }))!
+      await db.collection('orders').deleteMany({ item: { $nin: ['item-1', 'item-2'] } })
+      const before = (await db.listCollections({}, { nameOnly: true }).toArray()).map(entry => entry.name).sort()
+      const file = join(base, manifest.id, 'orders.ndjson.gz')
+      const data = await readFile(file)
+      // a truncated gzip file
+      await writeFile(file, data.subarray(0, Math.floor(data.length * 0.8)))
+      await expect(restoreBackup(other.core.context, manifest.id, { into: other.database, replace: true })).rejects.toThrow()
+      // a line that is no Extended JSON
+      await writeFile(file, gzipSync(`${'{"item":"x"}\n'.repeat(1500)}{not json\n`))
+      await expect(restoreBackup(other.core.context, manifest.id, { into: other.database, replace: true })).rejects.toThrow()
+      expect((await db.listCollections({}, { nameOnly: true }).toArray()).map(entry => entry.name).sort()).toEqual(before)
+      expect((await db.collection('orders').find({}, { projection: { _id: 0, item: 1 } }).sort({ item: 1 }).toArray()).map(entry => entry.item)).toEqual(['item-1', 'item-2'])
+      expect((await db.collection('orders').indexes()).map(index => index.name)).toContain('item_unique')
+    }
+    finally {
+      await other.close()
+      await rm(base, { recursive: true, force: true })
+    }
+  })
+
+  it('a restore with replace swaps the documents and keeps the indexes and the validator', async () => {
+    const into = `${server.database}_replace`
+    restored.push(into)
+    const target = client.db(into)
+    await target.createCollection('orders')
+    await target.collection('orders').insertMany([{ item: 'old-1' }, { item: 'old-2' }, { item: 'old-3' }])
+    const manifest = (await runBackup(server.core.context, { collections: ['orders'] }))!
+    const result = await restoreBackup(server.core.context, manifest.id, { into, replace: true })
+    expect(result).toEqual({ database: into, collections: [{ name: 'orders', count: 2 }] })
+    expect((await target.collection('orders').find({}).sort({ item: 1 }).toArray()).map(entry => entry.item)).toEqual(['book', 'pen'])
+    expect((await target.collection('orders').indexes()).find(index => index.name === 'item_unique')).toMatchObject({ unique: true, key: { item: 1 } })
+    const options = ((await target.listCollections({ name: 'orders' }).toArray())[0] as { options?: { validator?: unknown } }).options!
+    expect(options.validator).toEqual({ $jsonSchema: { bsonType: 'object', required: ['item'] } })
+    expect((await target.listCollections({}, { nameOnly: true }).toArray()).map(entry => entry.name)).toEqual(['orders'])
+    // a view with the name is replaced as before (a rename cannot replace a view)
+    await target.collection('orders').drop()
+    await target.createCollection('source')
+    await target.createCollection('orders', { viewOn: 'source', pipeline: [] })
+    await expect(restoreBackup(server.core.context, manifest.id, { into, replace: true })).resolves.toEqual(result)
+    expect((await target.listCollections({ name: 'orders' }).toArray())[0]!.type).toBe('collection')
+    expect(await target.collection('orders').countDocuments()).toBe(2)
   })
 })

@@ -170,7 +170,7 @@ Off by default. A restart is required after a change. How the features are switc
 | `RATE_LIMIT_TRUSTED_PROXIES` | `[]` | yes | Addresses of proxies whose `X-Forwarded-For` is read for the client address |
 | `BACKUP_COLLECTIONS` | `[]` (declared and `mc_*`) | yes | Collections of a backup |
 | `BACKUP_DIRECTORY` | — (bucket `mc_backups`) | yes | Directory for the backups instead of the bucket. Use a directory of its own: the retention removes only the sub-directories that are backup ids (`2026-12-19T10-11-12-345Z-0a1b2c`), but nothing else should live next to them |
-| `BACKUP_RETENTION` | `7` | yes | Backups that are kept (newest) |
+| `BACKUP_RETENTION` | `7` | yes | Backups that are kept (newest). Only complete backups (with a manifest) count: a failed backup removes its files, an incomplete one left by a crash is removed once it is a day old |
 | `AUTH_SESSIONS` | `false` | yes, restart | 3.0: [sessions](/server/auth#sessions-with-refresh-rotation-3-0-opt-in) with rotating refresh tokens (httpOnly cookie) |
 | `AUTH_SESSION_DURATION` | `30d` | yes | 3.0: lifetime of a session |
 | `AUTH_REGISTRATION` | `off` | yes, restart | 3.0: `open` or `invite` [self-registration](/server/auth#registration-verification-password-reset-3-0-opt-in) |
