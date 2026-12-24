@@ -81,6 +81,8 @@ await client.auth.loginWithLink({ email: 'ann@example.org', code: '123456' }) //
 const sessions = await client.auth.sessions()
 ```
 
+`watch` does not reconnect: `onError` gets a failed connection, an error answer or an event that is no JSON, and since 4.0.5 `onClose` is called when the server ends the stream (without `onClose`, `onError` gets an error then). A token set by `login` is used even when the `token` option is a function.
+
 Since 3.0 its errors are `MongocampRequestError` (also `ResponseError`), the same type as in a Nuxt app; `isMongocampError(e)` narrows.
 
 Documents come decoded with `bson`, so values are `ObjectId` and `Date`. Errors carry `status`, `code` and `issues`. `client.apis` holds the generated API classes for everything else.

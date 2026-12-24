@@ -47,10 +47,12 @@ export function useMongocampBucket<N extends string>(name: N) {
 /** A signed, expiring download URL of a file (2.11.0): `POST …/files/{id}/link`, answered as an absolute URL of the API. */
 export async function fileLink(bucketName: string, fileId: string, options: { expiresIn?: number | string, variant?: FileVariant } = {}): Promise<string> {
   const { fileApi } = useMongocampApi()
+  // 4.0.5: read before the first await, the Nuxt instance is gone after it during server side rendering
+  const url = useMongocampUrl()
   const link: FileLink = await fileApi.createFileLink({
     bucketName,
     fileId,
     fileLinkRequest: { ...(options.expiresIn !== undefined ? { expiresIn: options.expiresIn } : {}), ...(options.variant !== undefined ? { variant: { ...options.variant } } : {}) },
   })
-  return `${useMongocampUrl().replace(/\/$/, '')}${link.url}`
+  return `${url.replace(/\/$/, '')}${link.url}`
 }

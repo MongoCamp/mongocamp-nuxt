@@ -13,7 +13,22 @@ const authApi = {
   loginWithLink: vi.fn(),
   listSessions: vi.fn(),
   revokeSessions: vi.fn(),
+  refreshSessionToken: vi.fn(),
 }
+
+// the options of the refresh timer of the latest useMongocampAuth() (import.meta.client is not set here, so there is no timer: the test
+// calls `refresh` / `onError` itself)
+let refreshOptions: import('../src/runtime/utils/tokenRefresh').TokenRefreshOptions | undefined
+vi.mock('../src/runtime/utils/tokenRefresh', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../src/runtime/utils/tokenRefresh')>()
+  return {
+    ...original,
+    scheduleRefresh: (options: import('../src/runtime/utils/tokenRefresh').TokenRefreshOptions) => {
+      refreshOptions = options
+      return original.scheduleRefresh(options)
+    },
+  }
+})
 
 vi.mock('#app', () => ({
   useRuntimeConfig: () => runtimeConfig,
@@ -145,6 +160,91 @@ describe('useMongocampAuth', () => {
     expect(auth.userRoles.value).toEqual([])
     expect(auth.userGrants.value).toEqual([])
     expect(useMongocampStorage().value.profile).toEqual({ user: '', isAdmin: false })
+  })
+
+  describe('a token refresh that answers after the session changed (4.0.5)', () => {
+    function deferred<T>() {
+      let resolve!: (value: T) => void
+      let reject!: (error: unknown) => void
+      const promise = new Promise<T>((ok, fail) => {
+        resolve = ok
+        reject = fail
+      })
+      return { promise, resolve, reject }
+    }
+    const refreshed = { authToken: 'tok-refreshed', userProfile: { user: 'alice', isAdmin: true } }
+
+    it('does not bring the session back after a logout', async () => {
+      authApi.login.mockResolvedValue(loginResult)
+      const auth = useMongocampAuth()
+      await auth.login('alice', 'secret')
+      const answer = deferred<typeof refreshed>()
+      authApi.refreshToken.mockReturnValue(answer.promise)
+      const running = refreshOptions!.refresh()
+      auth.logout()
+      answer.resolve(refreshed)
+      await running
+      expect(auth.isLoggedIn.value).toBe(false)
+      expect(useMongocampStorage().value.profile).toEqual({ user: '', isAdmin: false })
+    })
+
+    it('does not replace the session of a new login', async () => {
+      authApi.login.mockResolvedValue(loginResult)
+      const auth = useMongocampAuth()
+      await auth.login('alice', 'secret')
+      const answer = deferred<typeof refreshed>()
+      authApi.refreshToken.mockReturnValue(answer.promise)
+      const running = refreshOptions!.refresh()
+      authApi.login.mockResolvedValue({ authToken: 'tok-bob', userProfile: { user: 'bob', isAdmin: false } })
+      await auth.login('bob', 'secret')
+      answer.resolve(refreshed)
+      await running
+      expect(useMongocampStorage().value.token).toBe('tok-bob')
+      expect(useMongocampStorage().value.profile.user).toBe('bob')
+    })
+
+    it('a failure of the old session does not log out the new one', async () => {
+      authApi.login.mockResolvedValue(loginResult)
+      const auth = useMongocampAuth()
+      await auth.login('alice', 'secret')
+      const answer = deferred<typeof refreshed>()
+      authApi.refreshToken.mockReturnValue(answer.promise)
+      const running = refreshOptions!.refresh()
+      authApi.login.mockResolvedValue({ authToken: 'tok-bob', userProfile: { user: 'bob', isAdmin: false } })
+      await auth.login('bob', 'secret')
+      answer.reject(Object.assign(new Error('expired'), { status: 401 }))
+      await expect(running).resolves.toBeUndefined()
+      expect(useMongocampStorage().value.token).toBe('tok-bob')
+    })
+
+    it('applies the answer when nothing changed, and passes a failure on', async () => {
+      authApi.login.mockResolvedValue(loginResult)
+      const auth = useMongocampAuth()
+      await auth.login('alice', 'secret')
+      authApi.refreshToken.mockResolvedValue(refreshed)
+      await refreshOptions!.refresh()
+      expect(useMongocampStorage().value.token).toBe('tok-refreshed')
+      const failure = new Error('down')
+      authApi.refreshToken.mockRejectedValue(failure)
+      await expect(refreshOptions!.refresh()).rejects.toBe(failure)
+    })
+  })
+
+  it('logout of a session whose token a 401 cleared revokes its refresh cookie (4.0.5)', async () => {
+    authApi.loginWithLink.mockResolvedValue({ ...loginResult, sessionId: 's1' })
+    authApi.refreshSessionToken.mockResolvedValue({ authToken: 'tok-cookie', userProfile: loginResult.userProfile, sessionId: 's1' })
+    const auth = useMongocampAuth()
+    await auth.loginWithLink({ email: 'ada@example.org', code: '123456' })
+    authApi.logout.mockClear()
+    // what the 401 middleware of useMongocampApi leaves when it cannot end the session itself
+    useMongocampStorage().value.token = ''
+    auth.logout()
+    expect(useMongocampStorage().value.session).toBeUndefined()
+    await vi.waitFor(() => expect(authApi.logout).toHaveBeenCalledTimes(1))
+    expect(authApi.refreshSessionToken).toHaveBeenCalledTimes(1)
+    // logout authenticates with the access token the cookie answered
+    const override = authApi.logout.mock.calls[0]![0] as (context: { init: RequestInit }) => Promise<RequestInit>
+    expect((await override({ init: { headers: { 'Content-Type': 'application/json' } } })).headers).toEqual({ 'Content-Type': 'application/json', 'Authorization': 'Bearer tok-cookie' })
   })
 
   it('isAuthenticated delegates to the API', async () => {

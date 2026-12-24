@@ -248,7 +248,12 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
       return
     }
     status.value = 'connecting'
-    abort = new AbortController()
+    // 4.0.5: each connection has its own controller; one that is no longer the current one (stop, then start before its abort arrived)
+    // ends without reconnecting, so there is never a second stream
+    abort?.abort()
+    const controller = new AbortController()
+    abort = controller
+    const current = (): boolean => !stopped && abort === controller
     const query = new URLSearchParams()
     if (options.filter !== undefined && options.filter !== '') {
       query.set('filter', options.filter)
@@ -272,7 +277,11 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
     }
     try {
       const search = query.toString()
-      const response = await fetch(`${url}/mongodb/collections/${encodeURIComponent(name)}/documents/watch${search === '' ? '' : `?${search}`}`, { headers, signal: abort.signal })
+      const response = await fetch(`${url}/mongodb/collections/${encodeURIComponent(name)}/documents/watch${search === '' ? '' : `?${search}`}`, { headers, signal: controller.signal })
+      if (!current()) {
+        void response.body?.cancel().catch(() => undefined)
+        return
+      }
       if (response.status === 501) {
         startPolling()
         return
@@ -303,11 +312,15 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
         if (done) {
           break
         }
+        if (!current()) {
+          void reader.cancel().catch(() => undefined)
+          return
+        }
         parse(value)
       }
     }
     catch (caught) {
-      if (stopped) {
+      if (!current()) {
         return
       }
       const failure = caught as Error & { status?: number }
@@ -315,10 +328,12 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
       if (failure.status === 401 || failure.status === 403) {
         error.value = failure
         status.value = 'error'
+        // 4.0.5: stopped like a 401 / 403 of the first load, so start() works again (after a new login)
+        stopped = true
         return
       }
     }
-    if (!stopped) {
+    if (current()) {
       status.value = 'connecting'
       reconnect = setTimeout(() => void connect(), backoff)
       backoff = Math.min(backoff * 2, MaxBackoff)
@@ -344,6 +359,8 @@ export function useMongocampLive(name: string, options: LiveOptions = {}): LiveS
   const stop = (): void => {
     stopped = true
     abort?.abort()
+    // 4.0.5: the aborted connection is no longer the current one, also when start() comes before its abort arrives
+    abort = undefined
     clearTimeout(reconnect)
     clearTimeout(debounce)
     stopPolling()

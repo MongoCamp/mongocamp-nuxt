@@ -1,8 +1,8 @@
 import type { BatchResponse } from '../api'
 import type { MongocampCollectionName, MongocampDocumentInput } from '../types/collections'
 import { documentId, toExtendedJson } from '../utils/extendedJson'
-import { toMongocampError } from '../utils/toMongocampError'
-import type { DocumentIdentity, MongocampRequestError } from './mongocampCollection'
+import { MongocampRequestError } from '../utils/requestError'
+import type { DocumentIdentity } from './mongocampCollection'
 import { useMongocampApi } from './mongocampApi'
 
 /**
@@ -46,8 +46,8 @@ export function useMongocampBatch() {
       return await documentApi.batch({ batchRequest })
     }
     catch (error) {
-      const described = await toMongocampError(error)
-      throw Object.assign(new Error(described.message, { cause: error }), described, { isConflict: false }) as MongocampRequestError
+      // 4.0.5: the error type of every client call (before, a plain Error with its fields: isMongocampError was false)
+      throw await MongocampRequestError.from(error)
     }
   }
 

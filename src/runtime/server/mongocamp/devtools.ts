@@ -1,5 +1,6 @@
 import { declarationInfo, migrationStatusJson } from '@mongocamp/server-core'
 import { defineHandler } from 'nitro'
+import { isLocalRequest } from './devtools-access'
 import { devtoolsPage } from './devtools-page'
 import { useMongocampCore } from './core'
 
@@ -10,14 +11,6 @@ import { useMongocampCore } from './core'
  */
 
 export const DevtoolsRoute = '/__mongocamp_devtools'
-
-const localHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
-
-function isLocal(request: Request): boolean {
-  const host = request.headers.get('host') ?? new URL(request.url).host
-  const hostname = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]!
-  return localHosts.has(hostname)
-}
 
 async function snapshot() {
   const core = await useMongocampCore()
@@ -73,7 +66,7 @@ async function events(request: Request): Promise<Response> {
 }
 
 export default defineHandler(async (event) => {
-  if (!isLocal(event.req)) {
+  if (!isLocalRequest(event.req)) {
     return new Response('the MongoCamp DevTools answer requests to localhost only', { status: 403 })
   }
   const path = new URL(event.req.url).pathname.slice(DevtoolsRoute.length)

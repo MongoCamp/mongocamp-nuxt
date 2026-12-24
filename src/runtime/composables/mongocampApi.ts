@@ -3,9 +3,25 @@ import { Configuration } from '../api'
 import type { FetchAPI } from '../api'
 import { mongocampAppState } from '../utils/appState'
 import { createMongocampApis } from '../utils/createMongocampApis'
+import { endSessionByCookie } from '../utils/endSession'
 
 import { useMongocampUrl } from './mongocampUrl'
 import { useMongocampStorage } from './mongocampStorage'
+
+/** The bearer token a request was sent with. */
+function bearerOf(headers: HeadersInit | undefined): string | undefined {
+  let value: string | null | undefined
+  if (headers instanceof Headers) {
+    value = headers.get('authorization')
+  }
+  else if (Array.isArray(headers)) {
+    value = headers.find(([name]) => name.toLowerCase() === 'authorization')?.[1]
+  }
+  else if (headers !== undefined) {
+    value = Object.entries(headers).find(([name]) => name.toLowerCase() === 'authorization')?.[1]
+  }
+  return value?.startsWith('Bearer ') ? value.slice('Bearer '.length) : undefined
+}
 
 /**
  * The generated clients for the browser and server side rendering, with the token of the session. Created once per Nuxt app and url
@@ -37,10 +53,17 @@ export function useMongocampApi() {
       // a 401 means the token itself is invalid/expired, so clear it everywhere.
       // a 403 is left alone here — it usually means "authenticated but missing a grant
       // for this specific action", not "the session is dead".
-      post: async ({ response }) => {
-        if (response.status === 401 && state.value.token) {
+      // 4.0.5: only when the request was sent with the current token (a late 401 of the token before a new login leaves the new session),
+      // and a session of the server is ended too (its refresh cookie stayed valid)
+      post: async ({ response, init }) => {
+        if (response.status === 401 && state.value.token && bearerOf(init.headers) === state.value.token) {
+          const session = state.value.session
           state.value.token = ''
           state.value.profile = { user: '', isAdmin: false }
+          if (session !== undefined) {
+            void endSessionByCookie(created.authApi, session)
+            state.value.session = undefined
+          }
         }
         return response
       },

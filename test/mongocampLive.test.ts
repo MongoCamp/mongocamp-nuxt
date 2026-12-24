@@ -44,6 +44,7 @@ function sseResponse() {
     send: (event: string, data: unknown, id = 'token-1') => controller.enqueue(encoder.encode(`id: ${id}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`)),
     raw: (text: string) => controller.enqueue(encoder.encode(text)),
     end: () => controller.close(),
+    fail: (reason: unknown) => controller.error(reason),
   }
 }
 const tick = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
@@ -250,6 +251,59 @@ describe('useMongocampLive', () => {
     expect(refused.error.value?.message).toBe('user not authorized')
     expect(fetchMock).toHaveBeenCalledTimes(2)
     refused.stop()
+  })
+
+  it('can be started again after a 401 / 403 of the stream (a new login, 4.0.5)', async () => {
+    documentApi.listDocuments.mockResolvedValue([])
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 401, headers: { 'x-error-message': 'user not authorized' } }))
+    const live = useMongocampLive('live_orders', { immediate: false })
+    await live.start()
+    await tick(5)
+    expect(live.status.value).toBe('error')
+    const stream = sseResponse()
+    fetchMock.mockResolvedValueOnce(stream.response)
+    await live.start()
+    await tick(5)
+    expect(documentApi.listDocuments).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(live.status.value).toBe('live')
+    live.stop()
+  })
+
+  it('stop() and at once start() leave one stream: no second one, no event applied twice, stop closes it (4.0.5)', async () => {
+    documentApi.listDocuments.mockResolvedValue([])
+    // a fetch like the real one: an abort rejects the read of its body
+    const open = new Set<ReturnType<typeof sseResponse>>()
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const stream = sseResponse()
+      open.add(stream)
+      init.signal!.addEventListener('abort', () => {
+        open.delete(stream)
+        stream.fail(new DOMException('aborted', 'AbortError'))
+      })
+      return stream.response
+    })
+    const live = useMongocampLive('live_orders', { immediate: false })
+    await live.start()
+    await tick()
+    expect(open.size).toBe(1)
+    live.stop()
+    void live.start()
+    // past the first reconnect delay (1 s): the aborted connection must not come back
+    await tick(1100)
+    expect(open.size).toBe(1)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const loads = documentApi.listDocuments.mock.calls.length
+    for (const stream of open) {
+      stream.send('reset', {})
+    }
+    await tick(5)
+    expect(documentApi.listDocuments).toHaveBeenCalledTimes(loads + 1)
+    // the end of the component (onScopeDispose) is stop(): the one stream is closed
+    live.stop()
+    expect(open.size).toBe(0)
+    await tick(1100)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('expands the references of the load and of each upsert (2.4.0)', async () => {

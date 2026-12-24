@@ -14,7 +14,12 @@ export interface MongocampAppState {
   /** The generated clients by url (the token is read per request). */
   apis: Map<string, ReturnType<typeof createMongocampApis>>
   /** The token refresh of the session: one timer and one watcher per app, however many components use `useMongocampAuth()`. */
-  auth: { timer?: ReturnType<typeof setInterval>, scope?: EffectScope }
+  auth: {
+    timer?: ReturnType<typeof setInterval>
+    scope?: EffectScope
+    /** Counts the logins and logouts (4.0.5): a token refresh that was sent before one of them is not applied. */
+    generation?: number
+  }
 }
 
 const states = new WeakMap<object, MongocampAppState>()

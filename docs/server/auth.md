@@ -52,7 +52,7 @@ With `AUTH_SESSIONS=true` a login also opens a session: the answer has `refreshE
 - Logout ends the session of its token; a new password ends the other sessions, an administrator's new password, disabling or deleting a user end all of them.
 - The database holds the SHA-256 of the refresh tokens (`mc_sessions`, removed a day after they expire). A revoked session ends its access tokens at once on this instance, on others within the 5 minutes of their memory copy.
 - `AUTH_SESSION_DURATION` (default `30d`) is the lifetime of a session.
-- The Nuxt module uses the cookie for its token refresh when the login answered a session (same origin: the embedded server or a proxy); otherwise it refreshes as in 2.x.
+- The Nuxt module uses the cookie for its token refresh when the login answered a session (same origin: the embedded server or a proxy); otherwise it refreshes as in 2.x. Since 4.0.5 it also ends the session when its access token is gone (a 401, or `logout()` after one): logout needs a bearer token, so the module exchanges the cookie for an access token of the session and logs out with it.
 
 ## Registration, verification, password reset (3.0, opt-in)
 

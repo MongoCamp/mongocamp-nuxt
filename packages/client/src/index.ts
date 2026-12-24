@@ -16,7 +16,7 @@ import { MongocampRequestError } from '../../../src/runtime/utils/requestError'
  *   const client = createMongocampClient<Collections>({ url: 'https://api.example.com' })
  *   await client.login('ann', 'secret')
  *   const open = await client.collection('orders').find({ filter: 'status:open', expand: ['customerId'] })
- *   const stop = client.collection('orders').watch({ onEvent: event => console.log(event) })
+ *   const stop = client.collection('orders').watch({ onEvent: event => console.log(event), onClose: () => console.log('ended') })
  */
 
 export { Configuration } from '../../../src/runtime/api'
@@ -31,7 +31,7 @@ export type { AuthFlows, LinkLogin, RegisterInput } from '../../../src/runtime/u
 export interface MongocampClientOptions {
   /** The root of the API (`https://host/api/mongocamp-server` for an embedded server, the server root for a standalone one). */
   url: string
-  /** A bearer token, or a function answering the current one; `login` sets it. */
+  /** A bearer token, or a function answering the current one; the token of `login` (or `auth.loginWithLink`) is used instead of either. */
   token?: string | (() => string | undefined)
   /** An api key (header `X-AUTH-APIKEY`) instead of a token. */
   apiKey?: string
@@ -70,8 +70,12 @@ export interface ClientCollection<T> {
   remove: (id: unknown) => Promise<DeleteResponse>
   /** Runs a declared view of the collection. */
   view: <R = Record<string, unknown>>(name: string, params?: Record<string, unknown>, options?: { page?: number, rowsPerPage?: number }) => Promise<R[]>
-  /** Live updates (needs a replica set); the returned function stops them. */
-  watch: (options: { filter?: string, expand?: readonly string[], followRefs?: boolean, onEvent: (event: LiveEvent<T>) => void, onError?: (error: unknown) => void }) => () => void
+  /**
+   * Live updates (needs a replica set); the returned function stops them. There is no reconnect: `onError` gets a failed connection, an
+   * error answer, an event that is no JSON (skipped, the stream goes on) and an error thrown by `onEvent` (the connection is closed);
+   * 4.0.5: when the server ends the stream, `onClose` is called (without it, `onError` gets an error). Neither is called after a stop.
+   */
+  watch: (options: { filter?: string, expand?: readonly string[], followRefs?: boolean, onEvent: (event: LiveEvent<T>) => void, onError?: (error: unknown) => void, onClose?: () => void }) => () => void
 }
 
 export type ClientBatchOperation
@@ -100,7 +104,8 @@ async function call<R>(request: () => Promise<R>): Promise<R> {
 
 export function createMongocampClient<Collections extends object = Record<string, Record<string, unknown>>>(options: MongocampClientOptions) {
   let token = typeof options.token === 'string' ? options.token : undefined
-  const currentToken = () => (typeof options.token === 'function' ? options.token() : token)
+  // 4.0.5: the token of `login` wins over a token function (before, the function hid it and `login` changed nothing)
+  const currentToken = () => token ?? (typeof options.token === 'function' ? options.token() : undefined)
   const fetchApi = options.fetch ?? globalThis.fetch.bind(globalThis)
   const basePath = options.url.replace(/\/$/, '')
   const configuration = new Configuration({
@@ -169,7 +174,15 @@ export function createMongocampClient<Collections extends object = Record<string
           query.set('followRefs', 'true')
         }
         const parse = createSseParser((event) => {
-          const data = event.data === '' ? {} : JSON.parse(event.data) as { id?: unknown, document?: unknown }
+          let data: { id?: unknown, document?: unknown }
+          try {
+            data = event.data === '' ? {} : JSON.parse(event.data) as { id?: unknown, document?: unknown }
+          }
+          catch {
+            // 4.0.5: an event that is no JSON is reported and skipped (before, it ended the loop and left the connection open)
+            watch.onError?.(new Error(`live updates: the data of the event ${event.event} is no JSON`))
+            return
+          }
           watch.onEvent({
             event: event.event as LiveEvent<Record<string, unknown>>['event'],
             ...(data.id !== undefined ? { id: fromExtendedJson({ _id: data.id })._id } : {}),
@@ -189,8 +202,19 @@ export function createMongocampClient<Collections extends object = Record<string
             }
             parse(value)
           }
+          // 4.0.5: the server ended the stream: the caller is told (there is no reconnect, call watch again)
+          if (!abort.signal.aborted) {
+            if (watch.onClose !== undefined) {
+              watch.onClose()
+            }
+            else {
+              watch.onError?.(new Error('live updates: the server ended the stream'))
+            }
+          }
         })().catch((error: unknown) => {
           if (!abort.signal.aborted) {
+            // 4.0.5: the connection is closed on every error (before, it stayed open when an event could not be handled)
+            abort.abort()
             watch.onError?.(error)
           }
         })

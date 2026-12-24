@@ -6,6 +6,7 @@ import { mongocampAppState } from '../utils/appState'
 import { toMongocampError } from '../utils/toMongocampError'
 import type { LinkLogin } from '../utils/authFlows'
 import { createAuthFlows } from '../utils/authFlows'
+import { endSessionByCookie } from '../utils/endSession'
 import { scheduleRefresh } from '../utils/tokenRefresh'
 
 import { useMongocampApi } from './mongocampApi'
@@ -32,6 +33,8 @@ export function useMongocampAuth() {
   }
 
   const logout = (): void => {
+    // 4.0.5: a token refresh that is still running does not bring the session back
+    auth.generation = (auth.generation ?? 0) + 1
     if (state.value.token)
       // 3.0: an expired or revoked token answers 401 — the session ends anyway, nothing to report
       authApi.logout().catch(async (e) => {
@@ -39,6 +42,9 @@ export function useMongocampAuth() {
         if (error.status !== 401)
           consola.error(error.message, error.cause)
       })
+    // 4.0.5: a session without its token (cleared by a 401): its refresh cookie is revoked too
+    else if (state.value.session !== undefined)
+      void endSessionByCookie(authApi, state.value.session)
 
     state.value.token = ''
     state.value.profile = { user: '', isAdmin: false }
@@ -56,9 +62,26 @@ export function useMongocampAuth() {
     state: auth,
     // 3.0.0: with a session the rotating refresh token (the httpOnly cookie goes with a same-origin request: the embedded server or a
     // proxy), else the refresh of 2.x
-    refresh: async () => updateUserState(state.value.session
-      ? await authApi.refreshSessionToken({ refreshTokenRequest: {} })
-      : await authApi.refreshToken()),
+    // 4.0.5: the answer is applied only to the session it was sent for: a logout or a new login while it was out (or a 401 that cleared
+    // the token) wins, and a failure of the old session does not log out the new one
+    refresh: async () => {
+      const token = state.value.token
+      const generation = auth.generation
+      const unchanged = () => state.value.token === token && auth.generation === generation
+      let result: LoginResult
+      try {
+        result = state.value.session
+          ? await authApi.refreshSessionToken({ refreshTokenRequest: {} })
+          : await authApi.refreshToken()
+      }
+      catch (error) {
+        if (unchanged())
+          throw error
+        return
+      }
+      if (unchanged())
+        updateUserState(result)
+    },
     onError: async (e) => {
       const error = await toMongocampError(e)
       // 3.0: an ended session (401 / 403) is expected, the user is logged out; anything else is an error
@@ -95,6 +118,7 @@ export function useMongocampAuth() {
   /** Ends every session of the user, this one too: the user is logged out here. */
   const revokeAllSessions = async (): Promise<void> => {
     await flows.revokeAllSessions()
+    auth.generation = (auth.generation ?? 0) + 1
     state.value.token = ''
     state.value.profile = { user: '', isAdmin: false }
     state.value.session = undefined
