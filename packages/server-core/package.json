@@ -1,6 +1,15 @@
 {
   "name": "@mongocamp/server-core",
   "version": "4.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MongoCamp/mongocamp-nuxt.git",
+    "directory": "packages/server-core"
+  },
+  "homepage": "https://mongocamp.github.io/mongocamp-nuxt/",
+  "bugs": {
+    "url": "https://github.com/MongoCamp/mongocamp-nuxt/issues"
+  },
   "license": "MIT",
   "type": "module",
   "exports": {

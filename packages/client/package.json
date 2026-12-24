@@ -1,6 +1,15 @@
 {
   "name": "@mongocamp/client",
   "version": "4.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MongoCamp/mongocamp-nuxt.git",
+    "directory": "packages/client"
+  },
+  "homepage": "https://mongocamp.github.io/mongocamp-nuxt/",
+  "bugs": {
+    "url": "https://github.com/MongoCamp/mongocamp-nuxt/issues"
+  },
   "description": "A framework-free client for MongoCamp servers: the generated API, typed collections, batches, views and live updates.",
   "license": "MIT",
   "type": "module",
