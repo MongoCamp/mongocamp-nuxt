@@ -179,18 +179,33 @@ export class AuthService {
     }
     // security review C3: a disabled user is refused here too (X-AUTH-ACT-AS, server code that passes a user id), like at a login
     requireEnabled(user)
-    return new AuthorizedUser(user, await this.holder.findRoles(user.roles), undefined, false, this.internalPrefix)
+    return new AuthorizedUser(user, await this.holder.findRoles(user.roles), undefined, false, this.internalPrefix, this.config.string(ConfigKeys.ConnectionDatabase))
   }
 
   async authenticate(request: Request): Promise<AuthorizedUser> {
+    return this.authorize(request, true)
+  }
+
+  /**
+   * The user of a request that is still open checked again (security review 4.0: live updates): the credentials must still be valid (a
+   * logout, a new password, a revoked session, a disabled or deleted user end them), with the current roles. It is no new request, so it
+   * does not count against `RATE_LIMIT_REQUESTS`.
+   */
+  async reauthenticate(request: Request): Promise<AuthorizedUser> {
+    return this.authorize(request, false)
+  }
+
+  private async authorize(request: Request, countRequest: boolean): Promise<AuthorizedUser> {
     const credentials = readCredentials(request)
     const user = await this.authenticateUser(credentials, credentials.basic !== undefined ? this.limiter?.address(request) : undefined)
     this.requestUsers.set(request, user.userId)
     // 3.0.0: the request limit of a user counts only verified credentials
-    await this.limiter?.checkUser(user.userId)
+    if (countRequest) {
+      await this.limiter?.checkUser(user.userId)
+    }
     const roles = await this.holder.findRoles(user.roles)
     const keep = request.headers.get(KeepTimestampsHeader)?.trim().toLowerCase() === 'true'
-    const plain = new AuthorizedUser(user, roles, undefined, false, this.internalPrefix)
+    const plain = new AuthorizedUser(user, roles, undefined, false, this.internalPrefix, this.config.string(ConfigKeys.ConnectionDatabase))
     const authorized = keep ? plain.keepingTimestamps() : plain
     const actAs = request.headers.get(ActAsHeader)?.trim()
     if (actAs === undefined || actAs === '') {
@@ -372,7 +387,14 @@ export class AuthService {
 
   /** A new token; the bearer token of the call stays valid for `AUTH_REFRESH_GRACE_DURATION` and is invalid afterwards. */
   async refresh(user: UserInformation, bearer: string | undefined): Promise<LoginResult> {
-    const result = await this.generateLoginResult(await findUser(this.holder, user.userId))
+    // the new token belongs to the session of the bearer token (AUTH_SESSIONS), so logout everywhere and a revoked session end it too;
+    // a token of a session that is no longer active is not refreshed
+    const sessionId = this.sessions.enabled && bearer !== undefined ? await this.tokens.sessionOf(bearer) : undefined
+    if (sessionId !== undefined && !await this.sessions.isActive(sessionId)) {
+      await this.tokens.invalidateSessionTokens([sessionId])
+      throw MongocampError.unauthorized('the session is not active')
+    }
+    const result = await this.generateLoginResult(await findUser(this.holder, user.userId), sessionId)
     // only a known token is superseded (a call with basic auth or an api key has no bearer token), so unknown values cannot fill the cache
     if (bearer !== undefined && bearer !== result.authToken && await this.tokens.validateToken(bearer)) {
       await this.tokens.supersede(bearer, this.config.number(ConfigKeys.AuthRefreshGraceDuration))

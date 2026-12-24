@@ -1,6 +1,6 @@
 import type { H3 } from 'h3'
 import { AuthErrors, findRole, findUser } from '../auth/holder'
-import { readPasswordUpdate, readRole, readRoleNames, readUpdateRole, readUserInformation, readUserUpdate } from '../auth/requests'
+import { readPasswordUpdate, readRole, readRoleNames, readUpdateRole, readUserInformation, readUserUpdate, requirePasswordLength } from '../auth/requests'
 import { jsonResponse } from '../bson/json'
 import type { MongocampContext } from '../context'
 import { MongocampError } from '../http/errors'
@@ -12,7 +12,7 @@ import { pathParam, queryParams, readJson } from '../http/input'
  * `AUTH_HANDLER=mongo`.
  */
 export function registerAdminRoutes(app: H3, context: MongocampContext): void {
-  const { auth, events } = context
+  const { auth, config, events } = context
 
   app.get('/admin/users', async (event) => {
     await auth.requireAdmin(event.req)
@@ -54,6 +54,7 @@ export function registerAdminRoutes(app: H3, context: MongocampContext): void {
     if (user.userId.trim() === '') {
       throw new MongocampError('UserId could not be empty', 412)
     }
+    requirePasswordLength(config, user.password)
     const created = await holder.addUser(user)
     events.publish('user:create', { user: admin.user, createdUser: created })
     return jsonResponse(await auth.profileOf(created))
@@ -89,7 +90,9 @@ export function registerAdminRoutes(app: H3, context: MongocampContext): void {
     const admin = await auth.requireAdmin(event.req)
     const userId = pathParam(event, 'userId')
     const password = readPasswordUpdate(await readJson(event))
-    const result = await holder.updatePassword(userId, password)
+    requirePasswordLength(config, password)
+    // the api key ends too (security review 4.0): the new password is for an account whose credentials may be in other hands
+    const result = await holder.updatePassword(userId, password, { clearApiKey: true })
     if (result.matched) {
       // all tokens of the user are revoked
       await auth.tokens.invalidateUserTokens(userId)

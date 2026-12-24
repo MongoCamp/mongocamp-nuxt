@@ -110,6 +110,9 @@ export const ConfigKeys = {
   AuthGrantDeniedStatus: 'AUTH_GRANT_DENIED_STATUS',
   ImportMaxBytes: 'IMPORT_MAX_BYTES',
   WatchMaxStreams: 'WATCH_MAX_STREAMS',
+  // security review 4.0: the open live updates of one user, and how often a live update is checked again (and pinged)
+  WatchMaxStreamsPerUser: 'WATCH_MAX_STREAMS_PER_USER',
+  WatchHeartbeatInterval: 'WATCH_HEARTBEAT_INTERVAL',
   // new in 2.5.0: limits of a request (0: no limit); the body limit and the queue of a live update are on by default
   BodyMaxBytes: 'BODY_MAX_BYTES',
   PagingMaxRows: 'PAGING_MAX_ROWS',
@@ -260,6 +263,9 @@ export const configDefinitions: ConfigDefinition[] = [
   define(K.ImportMaxBytes, 'Long', 1_073_741_824),
   // 2.3.0: live updates, change streams open at the same time in one instance (each holds a cursor of the database)
   define(K.WatchMaxStreams, 'Long', 100),
+  // security review 4.0: one user cannot take all of WATCH_MAX_STREAMS (0: no limit); the heartbeat checks the credentials and grants again
+  define(K.WatchMaxStreamsPerUser, 'Long', 10),
+  define(K.WatchHeartbeatInterval, 'Duration', 25_000),
   define(K.BodyMaxBytes, 'Long', 67_108_864),
   define(K.PagingMaxRows, 'Long', 0),
   define(K.ExportMaxDocuments, 'Long', 0),

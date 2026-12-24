@@ -13,7 +13,7 @@ Precedence, from lowest to highest:
 
 Persistent settings can be changed at runtime with `PATCH /system/configurations/{key}`. The value is checked against the type of the setting. A setting that is set by the environment cannot be changed that way (`400`). Environment values are not written into the database. `DELETE /system/configurations/{key}` (2.6) sets the default again, at once for a setting that needs no restart; not for `AUTH_SECRET` (its default is generated).
 
-`GET /system/configurations` lists all settings with their effective value, type and whether a change needs a restart. `CONNECTION_PASSWORD` and `AUTH_SECRET` are answered as `********`.
+`GET /system/configurations` lists all settings with their effective value, type and whether a change needs a restart. `CONNECTION_PASSWORD`, `AUTH_SECRET`, `AUTH_ADMIN_PASSWORD` and `AUTH_USERS` (the static users with their passwords and api keys) are answered as `********`, also in `GET /system/settings`; a `PATCH` with `********` as value changes nothing (`false`).
 
 Since 2.8 every entry also says where its value comes from and whether it is the current default:
 
@@ -107,6 +107,8 @@ A full connection string (`connectionUri`, or `NUXT_MONGOCAMP_SERVER_CONNECTION_
 | `FILTER_TIME_ZONE` | `UTC` | Time zone of dates without a zone in Lucene filters: an IANA name (`Europe/Berlin`) or an offset (`+05:30`) |
 | `IMPORT_MAX_BYTES` | `1073741824` (1 GiB) | Largest body of an import, read for every request |
 | `WATCH_MAX_STREAMS` | `100` | Open [live updates](/server/documents#live-updates) of one instance (each holds a change stream); `503` beyond |
+| `WATCH_MAX_STREAMS_PER_USER` | `10` | Open live updates of one user in one instance, so one user cannot take all of `WATCH_MAX_STREAMS`; `503` beyond, `0` is no limit |
+| `WATCH_HEARTBEAT_INTERVAL` | `25s` | The comment that keeps a live update open; before each one the credentials and the read grant are checked again and the read scope and hidden fields are taken anew, a failed check ends the stream |
 | `DOCUMENTS_CHECK_FIELD_NAMES` | `true` (3.2) | Field names that start with `$` (at any depth) or contain `.` (at the top level) are refused with `400` (code `4010`, the paths in `issues`): inserts, `many/insert`, imports, replaces and the values of `$set`, `$setOnInsert`, `$push`, `$addToSet`. Dotted and positional update paths and `$`/`.` in values stay allowed; hooks and driver writes are not checked. `checkFieldNames` of a [declaration](/server/declared-collections#field-names-3-2) wins. `false` stores such names as before |
 | `FILTER_OPERATORS_DENIED` | `["$where", "$function", "$accumulator"]` | Operators refused anywhere in the filters, projections and updates of clients and server code (`403`, code `4031`, 2.5). An empty list allows them |
 
@@ -175,7 +177,7 @@ Off by default. A restart is required after a change. How the features are switc
 | `AUTH_REGISTRATION_ROLES` | `[]` | yes | 3.0: roles of an open registration |
 | `AUTH_REQUIRE_VERIFIED_EMAIL` | `false` | yes | 3.0: no login with an unverified address |
 | `AUTH_PASSWORD_RESET` | `false` | yes, restart | 3.0: password reset by mail |
-| `AUTH_PASSWORD_MIN_LENGTH` | `8` | yes | 3.0: registration and reset |
+| `AUTH_PASSWORD_MIN_LENGTH` | `8` | yes | 3.0: registration and reset; also the admin routes that set a password and `PATCH /auth/profile/password` |
 | `AUTH_APP_URL` | empty | yes, restart | 3.0: base of the links in the mails; required when registration, password reset or passwordless login is on (the server does not start without it) |
 | `AUTH_VERIFY_DURATION`, `AUTH_RESET_DURATION`, `AUTH_INVITE_DURATION` | `24h`, `1h`, `7d` | yes | 3.0: lifetime of the tokens |
 | `AUTH_PASSWORDLESS` | `false` | yes, restart | 3.0: [login by link or code](/server/auth#passwordless-login-3-0-opt-in) |

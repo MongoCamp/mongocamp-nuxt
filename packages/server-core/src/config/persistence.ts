@@ -46,8 +46,8 @@ export type StoredConfiguration = Omit<MongoCampConfiguration, 'source' | 'defau
 /** Comment of a configuration that is set by the env, like the Scala server wrote it. */
 export const EnvComment = 'updated by env'
 
-/** Values that the API does not give away (the password of the database, the secret of the tokens). */
-export const SecretKeys = new Set<string>(['CONNECTION_PASSWORD', 'AUTH_SECRET', 'AUTH_ADMIN_PASSWORD'])
+/** Values that the API does not give away (the password of the database, the secret of the tokens, the static users with their passwords and api keys). */
+export const SecretKeys = new Set<string>(['CONNECTION_PASSWORD', 'AUTH_SECRET', 'AUTH_ADMIN_PASSWORD', 'AUTH_USERS'])
 export const SecretMask = '********'
 
 export { LegacyAggregationStagesDenied, LegacyCorsHeadersExposed } from './definitions'
@@ -275,6 +275,10 @@ export class ConfigPersistence {
   async update(key: string, value: unknown): Promise<boolean> {
     const definition = this.config.definition(key)
     if (!definition?.persistent || this.config.overrideOf(key) === 'env') {
+      return false
+    }
+    // the masked placeholder of a secret, sent back unchanged (a settings form), is no new value: the stored secret stays
+    if (SecretKeys.has(key) && value === SecretMask) {
       return false
     }
     const internal = valueForUpdate(definition, value)

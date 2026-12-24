@@ -6,7 +6,7 @@ See [Authentication](/guide/authentication) for the client side.
 
 `POST /auth/login` issues a signed token (JWT). Its claims are `user` and `isAdmin` (plus `exp`, `iat`, `jti`, `iss`). Roles, grants and the API key are **not** in the token, so its size does not grow with the grants. The server resolves them on every request.
 
-- `GET /auth/token/refresh` issues a new token. The old one stays valid for `AUTH_REFRESH_GRACE_DURATION` (default 60 s) for concurrent requests, then it is revoked. A call with Basic auth or an API key revokes nothing.
+- `GET /auth/token/refresh` issues a new token. The old one stays valid for `AUTH_REFRESH_GRACE_DURATION` (default 60 s) for concurrent requests, then it is revoked. A call with Basic auth or an API key revokes nothing. With `AUTH_SESSIONS` the new token belongs to the session of the old one, so logout everywhere and a revoked session end it too; a token whose session is no longer active is not refreshed (`401`).
 - `POST /auth/logout` revokes the token.
 - With `AUTH_CACHE_DB` (default) tokens are stored as SHA-256 hashes in `mc_token_cache`. Reading that collection does not give usable tokens.
 
@@ -64,12 +64,12 @@ Off by default (no routes). Users of the database (`AUTH_HANDLER=mongo`) only.
 | `AUTH_REGISTRATION_ROLES` | roles of an open registration (default none) |
 | `AUTH_REQUIRE_VERIFIED_EMAIL` | `true`: a user with an unverified address cannot log in (`403`, code `4035`); users without an address are not affected |
 | `AUTH_PASSWORD_RESET` | `true`: `POST /auth/request-password-reset` and `POST /auth/reset-password` |
-| `AUTH_PASSWORD_MIN_LENGTH` | default `8`, for registration and reset |
+| `AUTH_PASSWORD_MIN_LENGTH` | default `8`, for registration and reset, and for every other password a request sets: `PUT /admin/users`, `PATCH /admin/users/{userId}/password`, `PATCH /auth/profile/password` (`400`). Not for the CLI and `AUTH_ADMIN_PASSWORD` |
 | `AUTH_APP_URL` | the base of the links in the mails (`/verify-email`, `/reset-password`, `/register` with `?token=`). Required when `AUTH_REGISTRATION`, `AUTH_PASSWORD_RESET` or `AUTH_PASSWORDLESS` is on: the server does not start without it. The origin of the request is never used (a forged `Host` header would control the links) |
 | `AUTH_VERIFY_DURATION`, `AUTH_RESET_DURATION`, `AUTH_INVITE_DURATION` | `24h`, `1h`, `7d` |
 
 - `POST /auth/register` `{ email, password, userId?, displayName?, inviteToken? }` answers `202` whether or not the address or user id exists (an existing one gets nothing); so do `request-verification` and `request-password-reset`. Known and unknown addresses take the same time.
-- Tokens are single-use and expire; the database holds their SHA-256 (`mc_auth_tokens`, TTL). A used, expired or unknown token answers `400` (code `4403`). A reset ends every token and session of the user.
+- Tokens are single-use and expire; the database holds their SHA-256 (`mc_auth_tokens`, TTL). A used, expired or unknown token answers `400` (code `4403`). A reset ends every token and session of the user, and its api key (someone who registered the address before its owner keeps no access through a key). An administrator's new password (`PATCH /admin/users/{userId}/password`) ends the api key too; the change of the own password keeps it. Verifying an address does not end the key.
 - At most one mail of a kind per address and minute.
 
 ### Passwordless login (3.0, opt-in)

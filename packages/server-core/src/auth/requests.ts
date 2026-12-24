@@ -1,3 +1,5 @@
+import { ConfigKeys } from '../config/definitions'
+import type { ConfigStore } from '../config/store'
 import type { JsonObject } from '../http/validate'
 import { MongocampError } from '../http/errors'
 import { asObject, optionalBoolean, optionalList, optionalString, requiredBoolean, requiredString, stringList } from '../http/validate'
@@ -8,6 +10,17 @@ import type { Grant, Role, UserInformation } from './model'
 export function readLogin(body: unknown): { userId: string, password: string } {
   const object = asObject(body)
   return { userId: requiredString(object, 'userId'), password: requiredString(object, 'password') }
+}
+
+/**
+ * `AUTH_PASSWORD_MIN_LENGTH` for every password a request sets (registration, reset, the own password, the admin routes); 400 (validation)
+ * for a shorter one. Not for the CLI and the first administrator (`AUTH_ADMIN_PASSWORD` has a minimum of its own).
+ */
+export function requirePasswordLength(config: ConfigStore, password: string): void {
+  const min = config.number(ConfigKeys.AuthPasswordMinLength)
+  if (password.length < min) {
+    throw MongocampError.validation([{ path: 'password', message: `at least ${min} characters` }], 'the password is too short')
+  }
 }
 
 export function readPasswordUpdate(body: unknown): string {

@@ -58,20 +58,29 @@ function referencedBy(path: string, protectedPaths: readonly string[]): string |
   return path === '' ? protectedPaths[0] : protectedPaths.find(entry => overlaps(path, entry))
 }
 
-/** The field a `$getField` family operator names; `''` (all) when the name is computed and cannot be checked. */
-function operatorField(argument: unknown): string | undefined {
-  if (typeof argument === 'string') {
-    return argument.startsWith('$') ? undefined : argument
+/** A constant field name: a plain string without `$` or `{ $literal: '...' }`; undefined when the name is computed. */
+function constantFieldName(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    // `'$name'` is the value of the field `name` used as a field name (`{ $getField: '$name' }` reads the field it names)
+    return value.startsWith('$') ? undefined : value
   }
-  if (argument !== null && typeof argument === 'object' && 'field' in argument) {
-    const field = (argument as { field: unknown }).field
-    if (typeof field === 'string') {
-      return field.startsWith('$') ? '' : field
-    }
-    const literal = field !== null && typeof field === 'object' ? (field as { $literal?: unknown }).$literal : undefined
-    return typeof literal === 'string' ? literal : ''
+  if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).length === 1) {
+    const literal = (value as { $literal?: unknown }).$literal
+    return typeof literal === 'string' ? literal : undefined
   }
   return undefined
+}
+
+/**
+ * The field a `$getField` family operator names; `''` (all) when the name is computed and cannot be checked (security review 4.0): MongoDB
+ * reads every argument that is not an object with a `field` key as the short form, an expression for the name
+ * (`{ $getField: { $literal: 'salary' } }`, `{ $getField: { $concat: ['sal', 'ary'] } }`, `{ $getField: '$name' }`). Only a constant
+ * name (a plain string, or `field` as a plain string or `{ $literal: '...' }`) is checked against the protected paths.
+ */
+export function operatorField(argument: unknown): string {
+  const isObject = argument !== null && typeof argument === 'object' && Object.getPrototypeOf(argument) === Object.prototype
+  const name = isObject && 'field' in argument ? constantFieldName((argument as { field: unknown }).field) : constantFieldName(argument)
+  return name ?? ''
 }
 
 /**
@@ -103,8 +112,7 @@ export function referencedPath(value: unknown, hidden: readonly string[], option
         found = keys ? hidden.find(path => overlaps(key, path)) : undefined
       }
       else if (FieldNameOperators.includes(key)) {
-        const field = operatorField(entry)
-        found = field === undefined ? undefined : referencedBy(field, hidden)
+        found = referencedBy(operatorField(entry), hidden)
       }
       found ??= referencedPath(entry, hidden, options)
       if (found !== undefined) {

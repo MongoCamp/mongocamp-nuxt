@@ -109,12 +109,35 @@ function plainName(name: string): string {
   return separator === -1 ? name : name.slice(separator + 1)
 }
 
+/** The database part of a full name (`database:name`); undefined for a name in the default database. */
+function databasePart(name: string): string | undefined {
+  const separator = name.indexOf(':')
+  return separator === -1 ? undefined : name.slice(0, separator)
+}
+
+/** The databases of MongoDB itself (`local` holds the oplog with every write, `config` the sessions, `admin` the users of MongoDB). */
+export const InternalDatabases = ['local', 'config', 'admin']
+
+/**
+ * A `*` grant covers a name (security review 4.0): only names in the default database (`name` without a database part, or
+ * `<default>:name` when the default database is known), never another database. A grant that names `otherdb:name` still works.
+ */
+function inDefaultDatabase(name: string, defaultDatabase: string | undefined): boolean {
+  const database = databasePart(name)
+  return database === undefined || (defaultDatabase !== undefined && defaultDatabase !== '' && database === defaultDatabase)
+}
+
 /**
  * A collection or bucket of the server (3.0.0, security review H5/M1): the internal `mc_*` collections and buckets (users, roles,
  * configuration, audit, backups, ...), `system.*`, the `.files` / `.chunks` collections of buckets and the `.variants` buckets of image
- * variants. A `*` grant does not reach them; only a grant that names them, or an administrator.
+ * variants, and (4.0) every name in the databases `local`, `config` and `admin` of MongoDB. A `*` grant does not reach them; only a grant
+ * that names them, or an administrator.
  */
 export function isInternalName(name: string, prefix: string, kind: 'collection' | 'bucket'): boolean {
+  const database = databasePart(name)
+  if (database !== undefined && InternalDatabases.includes(database.toLowerCase())) {
+    return true
+  }
   const plain = plainName(name)
   if (plain.startsWith('system.') || (prefix !== '' && plain.startsWith(prefix))) {
     return true
@@ -140,7 +163,9 @@ export class AuthorizedUser {
    */
   readonly keepTimestamps: boolean
 
-  constructor(readonly user: UserInformation, readonly roles: Role[], actingFor?: AuthorizedUser, keepTimestamps = false, readonly internalPrefix: string = DefaultInternalPrefix) {
+  // `defaultDatabase`: the configured default database (`CONNECTION_DATABASE`), optional: with it a `*` grant also covers names written as
+  // `<default>:name`; without it a `*` grant covers only names without a database part
+  constructor(readonly user: UserInformation, readonly roles: Role[], actingFor?: AuthorizedUser, keepTimestamps = false, readonly internalPrefix: string = DefaultInternalPrefix, readonly defaultDatabase?: string) {
     this.grants = mergeGrants(roles)
     this.isAdmin = roles.some(role => role.isAdmin)
     if (actingFor !== undefined) {
@@ -160,12 +185,12 @@ export class AuthorizedUser {
 
   /** This user acting for another one (2.7.0). */
   actingAs(other: AuthorizedUser): AuthorizedUser {
-    return new AuthorizedUser(this.user, this.roles, other, this.keepTimestamps, this.internalPrefix)
+    return new AuthorizedUser(this.user, this.roles, other, this.keepTimestamps, this.internalPrefix, this.defaultDatabase)
   }
 
   /** This user asking to keep the sent change fields (2.8.0); has no effect for a user who is no administrator. */
   keepingTimestamps(): AuthorizedUser {
-    return new AuthorizedUser(this.user, this.roles, this.actingFor, this.isAdmin, this.internalPrefix)
+    return new AuthorizedUser(this.user, this.roles, this.actingFor, this.isAdmin, this.internalPrefix, this.defaultDatabase)
   }
 
   /** Collection grants, and the bucket meta grants as grants for the `.files` collection of the bucket. */
@@ -185,11 +210,12 @@ export class AuthorizedUser {
     if (this.isAdmin) {
       return true
     }
-    const internal = isInternalName(collection, this.internalPrefix, 'collection')
-    const bucketMeta = collection.endsWith(BucketCollectionSuffix)
+    // 4.0: a `*` grant covers neither internal names nor another database
+    const wildcard = this.wildcardCovers(collection) && !isInternalName(collection, this.internalPrefix, 'collection')
+    const bucketMeta = this.wildcardCovers(collection) && collection.endsWith(BucketCollectionSuffix)
       && !isInternalName(collection.slice(0, -BucketCollectionSuffix.length), this.internalPrefix, 'bucket')
     return this.collectionGrants.some((grant) => {
-      const isCollectionGrant = equalsIgnoreCase(grant.name, collection) || (!internal && equalsIgnoreCase(grant.name, AllNames))
+      const isCollectionGrant = equalsIgnoreCase(grant.name, collection) || (wildcard && equalsIgnoreCase(grant.name, AllNames))
       // a bucket meta grant for all buckets ("*.files") covers every bucket meta collection (3.0.0: not those of internal buckets)
       const isBucketMetaGrant = equalsIgnoreCase(grant.name, `${AllNames}${BucketCollectionSuffix}`) && bucketMeta
       return (isCollectionGrant || isBucketMetaGrant) && grant[right]
@@ -210,8 +236,13 @@ export class AuthorizedUser {
 
   /** The right for a bucket (`BucketBaseRoute`): admins may do everything. */
   hasBucketRight(bucket: string, right: Right): boolean {
-    const internal = isInternalName(bucket, this.internalPrefix, 'bucket')
-    return this.isAdmin || this.bucketGrants.some(grant => (equalsIgnoreCase(grant.name, bucket) || (!internal && equalsIgnoreCase(grant.name, AllNames))) && grant[right])
+    const wildcard = this.wildcardCovers(bucket) && !isInternalName(bucket, this.internalPrefix, 'bucket')
+    return this.isAdmin || this.bucketGrants.some(grant => (equalsIgnoreCase(grant.name, bucket) || (wildcard && equalsIgnoreCase(grant.name, AllNames))) && grant[right])
+  }
+
+  /** A `*` grant may cover the name: it is in the default database (4.0). */
+  private wildcardCovers(name: string): boolean {
+    return inDefaultDatabase(name, this.defaultDatabase)
   }
 
   permissionsFor(collection: string): CollectionPermission {

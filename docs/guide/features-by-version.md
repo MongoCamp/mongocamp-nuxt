@@ -2,6 +2,20 @@
 
 What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/mongocamp-nuxt/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
 
+## 4.0.3 — security fixes
+
+A review of the server closed these gaps; update soon. The changes that refuse requests that 4.0.2 answered:
+
+- A `*` grant (collections, buckets, `*.files`) covers only the configured default database. Collections of other databases need a grant that names them (`otherdb:collection`); the databases `local`, `config` and `admin` need an explicit grant or an administrator. `GET /mongodb/buckets` no longer lists internal buckets such as `mc_backups` for a `*` grant.
+- Field rules and secrets can no longer be read with the short form of `$getField` (`{ $getField: { $literal: 'salary' } }`, `$concat`, `'$name'`); an expression that computes the field name is refused on collections with hidden fields.
+- With `AUTH_SESSIONS`, `GET /auth/token/refresh` keeps the token in the session of the bearer token and refuses an inactive session, so "logout everywhere" and a revoked session end refreshed tokens too.
+- Live updates check the request again at every heartbeat and close the stream when the token, the user or the read grant is gone. New settings: `WATCH_HEARTBEAT_INTERVAL` (`25s`) and `WATCH_MAX_STREAMS_PER_USER` (`10`, `0` = no limit; see [configuration](/server/configuration)).
+- A password reset and a password set by an administrator remove the API key of the user.
+- `AUTH_PASSWORD_MIN_LENGTH` applies to the admin user routes and to the change of the own password too; shorter passwords answer `400`.
+- `AUTH_USERS` is masked in `GET /system/settings` and `/system/configurations`; a secret sent back as `********` no longer overwrites the stored value.
+- With `AUTH_CACHE_DB=false`, a change of the profile or the roles no longer extends the lifetime of the tokens of the user.
+- The limit of failed logins counts `Admin`, `admin` and ` admin ` as one user.
+
 ## 4.0 — @mongocamp packages
 
 The packages moved to the `@mongocamp` npm scope: `@mongocamp/nuxt`, `@mongocamp/server-core` and `@mongocamp/client`. The code is the same as 3.7; only the names changed, see the [migration guide](/migration/to-4.0). Releases are published from GitHub Actions with npm trusted publishing and provenance.

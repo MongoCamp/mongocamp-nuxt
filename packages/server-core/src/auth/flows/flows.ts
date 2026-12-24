@@ -7,7 +7,7 @@ import type { MongocampLogger } from '../../logger'
 import type { MongoAuthHolder } from '../holder'
 import type { UserInformation } from '../model'
 import { hashPassword } from '../password'
-import { normalizeEmail } from '../requests'
+import { normalizeEmail, requirePasswordLength } from '../requests'
 import type { AuthService } from '../service'
 import type { AuthTokenDocument } from './tokens'
 import { AuthTokenStore } from './tokens'
@@ -91,10 +91,7 @@ export class AuthFlows {
   }
 
   checkPassword(password: string): void {
-    const min = this.config.number(ConfigKeys.AuthPasswordMinLength)
-    if (password.length < min) {
-      throw MongocampError.validation([{ path: 'password', message: `at least ${min} characters` }], 'the password is too short')
-    }
+    requirePasswordLength(this.config, password)
   }
 
   /** The link of the application for a token. */
@@ -220,7 +217,7 @@ export class AuthFlows {
     })
   }
 
-  /** Sets the password of the token's user; every token and session of the user ends. The address counts as verified. */
+  /** Sets the password of the token's user; every token, session and the api key of the user end. The address counts as verified. */
   async resetPassword(token: string, password: string): Promise<void> {
     this.checkPassword(password)
     const used = await this.tokens.consume('reset', token)
@@ -228,7 +225,8 @@ export class AuthFlows {
     if (used === undefined || user === undefined || user.email !== used.email || user.disabled === true) {
       throw new MongocampError('the reset link is not valid (used, expired or unknown)', 400, ErrorCodes.invalidAuthToken)
     }
-    await this.holder.updatePassword(user.userId, password)
+    // the api key ends too: someone who registered the address before its owner keeps no access through a key
+    await this.holder.updatePassword(user.userId, password, { clearApiKey: true })
     await this.holder.updateProfile(user.userId, { set: { emailVerified: true }, unset: [] })
     await this.auth.tokens.invalidateUserTokens(user.userId)
     await this.auth.revokeSessions(user.userId)

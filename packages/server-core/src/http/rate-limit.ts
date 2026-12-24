@@ -294,7 +294,8 @@ export class RateLimiter {
     if (limit === undefined) {
       return check()
     }
-    const key = `login:${hashed(userId)}:${address ?? 'unknown'}`
+    // the user id is normalized: the static users are found in any case, so 'admin' and 'Admin ' must share one counter
+    const key = `login:${hashed(userId.trim().toLowerCase())}:${address ?? 'unknown'}`
     const state = await this.loginStore.hit(key, limit.windowMs)
     if (state.count > limit.count) {
       throw rateLimited(state, 'failed logins')

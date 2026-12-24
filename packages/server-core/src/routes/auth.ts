@@ -1,6 +1,6 @@
 import type { H3, H3Event } from 'h3'
 import { findUser } from '../auth/holder'
-import { readCurrentPassword, readLogin, readOwnPasswordUpdate, readProfileUpdate } from '../auth/requests'
+import { readCurrentPassword, readLogin, readOwnPasswordUpdate, readProfileUpdate, requirePasswordLength } from '../auth/requests'
 import type { SessionLoginResult } from '../auth/service'
 import { readCredentials } from '../auth/service'
 import { refreshCookie, refreshTokenOf, sessionInfo, wantsRefreshTokenInBody } from '../auth/sessions'
@@ -190,6 +190,7 @@ export function registerAuthRoutes(app: H3, context: MongocampContext): void {
     app.patch('/auth/profile/password', async (event) => {
       const user = await auth.authenticate(event.req)
       const { password, currentPassword } = readOwnPasswordUpdate(await readJson(event))
+      requirePasswordLength(context.config, password)
       await confirmPassword(event, user.userId, currentPassword)
       const result = await mongoHolder.updatePassword(user.userId, password)
       if (result.matched) {

@@ -133,9 +133,9 @@ Since 2.3 `GET /mongodb/collections/{name}/documents/watch` streams the changes 
 
 The scope is the one of every read: the filter, the [owner](/server/declared-collections#owner) rule, [soft delete](/server/declared-collections#softdelete) and the `document:beforeRead` hooks of the app. Events come in the order of the changes and show the document as it is when they are sent: in a fast series of changes of one document an intermediate state can be skipped, the last event is always its current state.
 
-The `id` of an event is a resume token: reconnect with the header `Last-Event-ID` to get what was missed. A comment every 25 seconds keeps proxies from closing the connection. Browsers use `fetch` (not `EventSource`) to send the bearer token; [`useMongocampLive`](/guide/client-composables#usemongocamplive-name-options) does all of this.
+The `id` of an event is a resume token: reconnect with the header `Last-Event-ID` to get what was missed. A comment every 25 seconds (`WATCH_HEARTBEAT_INTERVAL`) keeps proxies from closing the connection. Before each one the request is checked again: a logout, a new password, a revoked session, a disabled or deleted user or a lost read grant end the stream (the reconnect gets the `401` or `403`), changed field rules and read scopes apply from then on. Browsers use `fetch` (not `EventSource`) to send the bearer token; [`useMongocampLive`](/guide/client-composables#usemongocamplive-name-options) does all of this.
 
-Live updates need change streams: a **replica set** (a single node is enough) or a sharded cluster. On a standalone MongoDB the route answers `501` (code `5011`). `WATCH_MAX_STREAMS` (default 100) limits the open streams of one instance (`503` beyond).
+Live updates need change streams: a **replica set** (a single node is enough) or a sharded cluster. On a standalone MongoDB the route answers `501` (code `5011`). `WATCH_MAX_STREAMS` (default 100) limits the open streams of one instance, `WATCH_MAX_STREAMS_PER_USER` (default 10) those of one user (`503` beyond).
 
 ```bash
 # a single-node replica set for development

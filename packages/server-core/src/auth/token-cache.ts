@@ -168,8 +168,7 @@ export class TokenCache {
     }
   }
 
-  /** The session of a token stays when its user is replaced (`refreshUserTokens`). */
-  private memoryPut(token: string, user: UserInformation, sessionId: string | undefined = this.memory.get(token)?.sessionId): void {
+  private memoryPut(token: string, user: UserInformation, sessionId: string | undefined): void {
     this.memoryRemove(token)
     const now = this.now()
     this.memory.set(token, { user, userId: user.userId, expiresAt: now + this.memoryDuration, checkedAt: now, ...(sessionId !== undefined ? { sessionId } : {}) })
@@ -420,8 +419,12 @@ export class TokenCache {
     this.inflight.delete(user.userId)
     this.firstReads.delete(user.userId)
     this.invalidations++
+    // only the copy of the user is replaced: the token keeps its lifetime (expiresAt) and session, a change of the user never extends it
     for (const token of this.tokensOfUser(user.userId)) {
-      this.memoryPut(token, user)
+      const entry = this.memory.get(token)
+      if (entry !== undefined) {
+        entry.user = user
+      }
     }
   }
 

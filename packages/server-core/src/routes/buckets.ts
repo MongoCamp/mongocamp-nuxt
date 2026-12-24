@@ -83,11 +83,11 @@ export function registerBucketRoutes(app: H3, context: MongocampContext): void {
 
   app.get('/mongodb/buckets', async (event) => {
     const user = await auth.authenticate(event.req)
-    const readable = user.bucketGrants.filter(grant => grant.read).map(grant => grant.name)
     const all = bucketNames(await collectionNames(database.db()))
     // 2.11.0: the stored image variants of a bucket are part of it, no bucket of their own
     const names = all.filter(name => !(name.endsWith(VariantsSuffix) && all.includes(name.slice(0, -VariantsSuffix.length))))
-    return jsonResponse(names.filter(name => user.isAdmin || readable.includes('*') || readable.includes(name)))
+    // 4.0: the same rule as the access (a `*` grant lists no internal bucket such as `mc_backups`)
+    return jsonResponse(names.filter(name => user.hasBucketRight(name, 'read')))
   })
 
   app.get(base, async (event) => {

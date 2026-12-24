@@ -28,10 +28,12 @@ import { filterOptions, pathParam, queryParams } from '../http/input'
  * document an intermediate state can be skipped, the last event of a document is always its current state (what a live list needs).
  *
  * The `id` of every event is the resume token: a client that reconnects with `Last-Event-ID` gets the changes it missed. A comment every
- * 25 seconds keeps proxies from closing the connection. Change streams need a replica set or a sharded cluster: otherwise 501 (code
+ * 25 seconds (`WATCH_HEARTBEAT_INTERVAL`) keeps proxies from closing the connection; before it the credentials and the read grant are
+ * checked again (security review 4.0), a failed check ends the stream. Change streams need a replica set or a sharded cluster: otherwise 501 (code
  * 5011), and the client of the module polls instead.
  */
 
+/** The default of `WATCH_HEARTBEAT_INTERVAL`. */
 export const HeartbeatMillis = 25_000
 
 /** At most this many documents get an `upsert` for one change of a referenced document (2.10.0, `followRefs`); more send `refresh`. */
@@ -92,10 +94,12 @@ export function registerWatchRoutes(app: H3, context: MongocampContext): void {
   const support = changeStreamProbe(() => supportsChangeStreams(context))
   const open = new Set<() => Promise<void>>()
   openStreams.set(context, open)
+  // security review 4.0: the open streams of each user (the user of the credentials), WATCH_MAX_STREAMS_PER_USER
+  const openOfUser = new Map<string, number>()
 
   app.get('/mongodb/collections/:collectionName/documents/watch', async (event: H3Event) => {
     const collection = pathParam(event, 'collectionName')
-    const user = await auth.requireCollection(event.req, collection, 'read')
+    let user = await auth.requireCollection(event.req, collection, 'read')
     if (isReservedName(collection.split(':').at(-1)!, config.string(ConfigKeys.AuthPrefix))) {
       throw MongocampError.badRequest('the collection belongs to the server or to a bucket and cannot be watched')
     }
@@ -109,15 +113,22 @@ export function registerWatchRoutes(app: H3, context: MongocampContext): void {
     // 2.4.0: the references of each upsert are expanded like a read (a change of the referenced document sends no event)
     const refs = context.documents.refs(collection, params.getAll('expand').flatMap(value => value.split(',')))
     const clientFilter = convertFields(filterParameter(params.get('filter'), filterOptions(params, config, context.collections.refFields(context, collection))))
-    const scope = await readScope(context, user, collection, clientFilter, 'watch')
+    let scope = await readScope(context, user, collection, clientFilter, 'watch')
     const target = collectionOf(database, collection)
     const secrets = secretFieldsOf(database, collection)
     // 2.10.0: the fields the user may not read (field rules); a filter on them is refused
-    const hidden = await context.documents.hidden(user, collection, clientFilter)
+    let hidden = await context.documents.hidden(user, collection, clientFilter)
     const lastEventId = event.req.headers.get('last-event-id')?.trim() ?? ''
     // 2.5.0: a Last-Event-ID that is no resume token of this server is not given to the driver (which answered 500): the stream starts now
     // and the client gets `reset` to load the list again
     const resumable = resumeTokenPattern.test(lastEventId)
+    // checked here, after the last await, so that parallel requests of one user cannot pass the limit together
+    const owner = auth.userOf(event.req) ?? user.userId
+    const perUserMax = config.number(ConfigKeys.WatchMaxStreamsPerUser)
+    if (perUserMax > 0 && (openOfUser.get(owner) ?? 0) >= perUserMax) {
+      throw new MongocampError('too many live updates of this user are open in this instance (WATCH_MAX_STREAMS_PER_USER)', 503)
+    }
+    openOfUser.set(owner, (openOfUser.get(owner) ?? 0) + 1)
 
     const stream = createEventStream(event)
     let changes: ChangeStream | undefined
@@ -128,6 +139,13 @@ export function registerWatchRoutes(app: H3, context: MongocampContext): void {
       if (!closed) {
         closed = true
         open.delete(close)
+        const count = (openOfUser.get(owner) ?? 1) - 1
+        if (count > 0) {
+          openOfUser.set(owner, count)
+        }
+        else {
+          openOfUser.delete(owner)
+        }
         clearInterval(heartbeat)
         await changes?.close().catch(() => undefined)
         await Promise.all(followers.map(follower => follower.close().catch(() => undefined)))
@@ -135,9 +153,28 @@ export function registerWatchRoutes(app: H3, context: MongocampContext): void {
       }
     }
     open.add(close)
+    // security review 4.0: every heartbeat checks the request again: the credentials (logout, new password, revoked session, disabled or
+    // deleted user), the read grant of the current roles, and it takes the current read scope and hidden fields. A failed check ends the
+    // stream; the client's reconnect gets the answer of the failure (401, 403).
+    const recheck = async () => {
+      const current = await auth.reauthenticate(event.req)
+      auth.requireRight(current, collection, 'read')
+      const currentScope = await readScope(context, current, collection, clientFilter, 'watch')
+      const currentHidden = await context.documents.hidden(current, collection, clientFilter)
+      user = current
+      scope = currentScope
+      hidden = currentHidden
+    }
+    let checking = false
     const heartbeat = setInterval(() => {
-      stream.pushComment('ping').catch(() => close())
-    }, HeartbeatMillis)
+      if (checking || closed) {
+        return
+      }
+      checking = true
+      recheck().then(() => stream.pushComment('ping')).catch(() => close()).finally(() => {
+        checking = false
+      })
+    }, Math.max(100, config.number(ConfigKeys.WatchHeartbeatInterval)))
     stream.onClosed(() => close())
 
     /** The event of a change: upsert when the document is in the scope, else remove. */

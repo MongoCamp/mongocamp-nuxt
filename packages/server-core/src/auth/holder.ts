@@ -318,10 +318,16 @@ export class MongoAuthHolder implements AuthHolder {
     return result.acknowledged && result.deletedCount === 1
   }
 
-  /** Sets the password; `matched` tells whether the user exists, `modified` whether the password changed. */
-  async updatePassword(userId: string, password: string): Promise<{ matched: boolean, modified: boolean }> {
+  /**
+   * Sets the password; `matched` tells whether the user exists, `modified` whether the password changed. `clearApiKey` (a password reset,
+   * an administrator's new password) removes the api key too: a key made by whoever had the account before keeps no access.
+   */
+  async updatePassword(userId: string, password: string, options: { clearApiKey?: boolean } = {}): Promise<{ matched: boolean, modified: boolean }> {
     await findUser(this, userId)
-    const result = await this.users.updateOne({ userId }, { $set: { password: await hashPassword(password) } })
+    const hash = await hashPassword(password)
+    const result = await this.users.updateOne({ userId }, options.clearApiKey === true
+      ? { $set: { password: hash, apiKey: null }, $unset: { apiKeyHash: '' } }
+      : { $set: { password: hash } })
     return { matched: result.matchedCount === 1, modified: result.acknowledged && result.modifiedCount === 1 }
   }
 
