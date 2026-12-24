@@ -9,3 +9,19 @@ updates:
     directory: / # Location of package manifests
     schedule:
       interval: monthly
+
+  # the actions of the workflows (tags, not pinned by SHA), one grouped pull request a week
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # the base images of apps/server/Dockerfile, Dockerfile.bun and Dockerfile.deno
+  - package-ecosystem: docker
+    directory: /apps/server
+    schedule:
+      interval: weekly

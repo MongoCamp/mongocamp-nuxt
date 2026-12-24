@@ -114,3 +114,18 @@ export default {
 - `pnpm api-types` — types of the OpenAPI spec (`src/generated/openapi.ts`)
 - `pnpm operations` — the table of operations for the request events (`src/generated/operations.ts`)
 - `pnpm typecheck`, `pnpm test`
+
+## CLI
+
+The package installs the `mongocamp` command for the maintenance of a database, configured from the same env variables:
+`mongocamp status`, `mongocamp admin create`, `mongocamp config diff`, `mongocamp migrate up`, `mongocamp backup`, `mongocamp restore <id>`, ...
+(`mongocamp --help` lists them).
+
+## Documentation
+
+- [Documentation](https://mongocamp.github.io/mongocamp-nuxt/)
+- [Repository](https://github.com/MongoCamp/mongocamp-nuxt)
+
+## License
+
+MIT

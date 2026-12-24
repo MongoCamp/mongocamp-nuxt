@@ -159,3 +159,4 @@ export { DocumentService } from './documents/service'
 // 3.0.0: hooks in the declaration
 export type { DeclarationHookContext, DeclarationHooks } from './collections/hooks'
 export type { HookDocument } from './collections/declarations'
+export type { ClientSession, TransactionOptions } from 'mongodb'

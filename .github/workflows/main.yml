@@ -10,6 +10,11 @@ on:
     branches:
       - main
 
+# read-only token; release.yml calls this workflow with contents: read as well (a called workflow can only keep or lower the
+# caller's permissions)
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest

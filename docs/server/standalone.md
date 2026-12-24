@@ -69,7 +69,7 @@ How they work:
 - **One build stage for all three.** Each Dockerfile builds `apps/server` with Node 24 and pnpm, as the Node image does. The only difference is `NITRO_PRESET`, which tells Nitro which server entry to generate: `Bun.serve` for `bun`, `Deno.serve` for `deno_server`, `node:http` by default. The result is again a self-contained `.output` with no `node_modules`, copied into a distroless runtime image.
 - **Non-root.** The Bun and Deno base images run as root, so both Dockerfiles switch to the distroless `nonroot` user (`65532`).
 - **Shutdown.** `docker stop` (SIGTERM) and `DELETE /system` close the core and exit, as with Node. The Deno image runs under `tini`.
-- **Deno permissions.** The Deno image does not use `-A`. It grants only `--allow-net` (listener, MongoDB), `--allow-env` (configuration), `--allow-read` (the bundled files) and `--allow-sys` (OS info for the MongoDB handshake). Add flags in your own `CMD` if a declaration or plugin needs more, e.g. `--allow-write`.
+- **Deno permissions.** The Deno image does not use `-A`. It grants only `--allow-net` (listener, MongoDB), `--allow-env` (configuration), `--allow-read` (the bundled files, backups), `--allow-sys` (OS info for the MongoDB handshake) and `--allow-write=/opt/mongocamp/backups` (the [backup directory](#backups) of the image, nothing else). Add flags in your own `CMD` if a declaration or plugin needs more, e.g. `--allow-write=<dir>` for another `BACKUP_DIRECTORY`. Run locally, add `--allow-write=<dir>` to the command below when `BACKUP_DIRECTORY` is set.
 - **Deno compatibility.** Two Node behaviours are handled in the Deno image:
   - `--unstable-bare-node-builtins`: the MongoDB driver imports `os` without the `node:` prefix. Without the flag Deno rejects that import, the driver silently sends a handshake without client metadata, and MongoDB refuses every connection with `Missing required sub-document 'driver'`.
   - `apps/server/deno-entry.mjs` is the entry of the Deno image. It adds Node's `BroadcastChannel#unref()` (called by the metrics library at import time, missing in Deno) and then imports `server/index.mjs`.
@@ -111,6 +111,19 @@ Every request is one JSON line on stdout, written by [evlog](https://www.evlog.d
 
 The server listens on `SERVER_INTERFACE:SERVER_PORT` (default `0.0.0.0:8080`). Nitro's `NITRO_HOST`/`NITRO_PORT` (or `HOST`/`PORT`) win.
 
+The `HEALTHCHECK` of the images (`healthcheck.mjs`) asks `GET /health/ready` on the same port, with the same precedence. It uses `127.0.0.1` when the interface is `0.0.0.0`, `::` or empty, and the configured address otherwise. A unix socket (`NITRO_UNIX_SOCKET`) or TLS (`NITRO_SSL_CERT`) is not covered by it: set your own health check then.
+
+## Backups
+
+Without `BACKUP_DIRECTORY` the backups of the `mongocamp.BackupJob` go into the bucket `mc_backups` of the database (see [Configuration](/server/configuration)). For backups outside the database, all three images have the directory `/opt/mongocamp/backups`, owned by the nonroot user `65532` the server runs as. `BACKUP_DIRECTORY` is not set in the images, so set it and mount a volume there:
+
+```bash
+docker run -p 8080:8080 -e CONNECTION_HOST=host.docker.internal \
+  -e BACKUP_DIRECTORY=/opt/mongocamp/backups -v mongocamp-backups:/opt/mongocamp/backups mongocamp-nitro-server
+```
+
+A new named volume takes the ownership of the directory in the image. A bind mount, or a volume that already exists, must be writable by uid `65532`: `chown 65532 <dir>` on the host. The Deno image may write only there (`--allow-write=/opt/mongocamp/backups`).
+
 ## Declared collections
 
 `apps/server/collections/index.ts` exports the [declared collections](/server/declared-collections) of the standalone server; `plugins/collections.ts` registers them. The list is empty; an image built from this app adds its declarations there (and the schema library to the dependencies of `apps/server`):
@@ -133,6 +146,7 @@ export const declarations = [
 
 Instances can share a database. Users, roles, tokens, the token secret and the stored configurations live in it. Keep in mind:
 
+- **First start**: several instances may start at the same time on an empty database (`replicas: 2`). One of them creates the user `admin` and prints its password, the others log `user admin was created by another instance` and print none: look for the password in the logs of all of them. They all use the token secret that was stored first. Up to 4.0.5 such a start could leave two `admin` users and fail at every start; the error now names the duplicates, remove the extra document by hand.
 - **Jobs** run in every instance; there is no lock between instances. Set `JOBS_ENABLED=false` on all instances but one. The built-in token cleanup is also safe to run concurrently.
 - **Events** are delivered within the instance that handled the request.
 - **Declared collections**: every instance syncs the validators at its start; only the first one changes anything.

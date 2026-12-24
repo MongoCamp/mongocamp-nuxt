@@ -1,5 +1,4 @@
-import type { ServerCollection } from '@mongocamp/server-core'
-import type { ClientSession, TransactionOptions } from 'mongodb'
+import type { ClientSession, ServerCollection, TransactionOptions } from '@mongocamp/server-core'
 import type { MongocampCollectionName, MongocampDocument, MongocampDocumentInput, MongocampRefs } from '../../types/collections'
 import { useMongocampCore } from '../mongocamp/core'
 import type { ServerCollectionUserOptions } from './mongocampServerCollection'

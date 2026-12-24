@@ -9,7 +9,8 @@ COPY . .
 # the deno-server preset of Nitro: Deno.serve (srvx/deno) instead of node:http, Node built-ins imported as node:*
 ENV NITRO_PRESET=deno_server
 RUN pnpm install --frozen-lockfile --filter mongocamp-nitro-server... \
-  && pnpm --filter mongocamp-nitro-server build
+  && pnpm --filter mongocamp-nitro-server build \
+  && mkdir /backups
 
 # .output holds the whole server (bundled dependencies, no node_modules)
 FROM denoland/deno:distroless-2.6.0
@@ -17,6 +18,10 @@ WORKDIR /opt/mongocamp
 COPY --from=build /workspace/apps/server/.output ./
 # 2.11.0: the readiness check of the image (no curl in distroless)
 COPY apps/server/healthcheck.mjs ./
+# a directory for BACKUP_DIRECTORY (unset by default: backups go into the bucket mc_backups), owned by the nonroot user; distroless
+# has no shell to mkdir, so an empty directory of the build stage is copied. A named volume mounted here takes its ownership,
+# a bind mount must be writable by uid 65532 (chown 65532 <dir>)
+COPY --from=build --chown=65532:65532 /backups ./backups
 # shims Node's BroadcastChannel#unref (used by the metrics library), then imports server/index.mjs
 COPY apps/server/deno-entry.mjs ./
 ENV NODE_ENV=production \
@@ -27,7 +32,8 @@ USER 65532:65532
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 CMD ["/bin/deno", "run", "--allow-net", "--allow-env", "healthcheck.mjs"]
 # the entrypoint of the image is `tini -- deno`; the permissions are the ones the server needs:
-# net (listener, MongoDB), env (configuration), read (bundled files), sys (hostname/OS info of the MongoDB handshake).
+# net (listener, MongoDB), env (configuration), read (bundled files, backups), sys (hostname/OS info of the MongoDB handshake),
+# write only to /opt/mongocamp/backups (BACKUP_DIRECTORY; another directory needs its own --allow-write=<dir> in a custom CMD).
 # --unstable-bare-node-builtins: the MongoDB driver imports `os` without the node: prefix; without the flag the import
 # fails silently, the handshake has no client metadata and MongoDB refuses the connection ("Missing required sub-document 'driver'").
-CMD ["run", "--allow-net", "--allow-env", "--allow-read", "--allow-sys", "--unstable-bare-node-builtins", "deno-entry.mjs"]
+CMD ["run", "--allow-net", "--allow-env", "--allow-read", "--allow-sys", "--allow-write=/opt/mongocamp/backups", "--unstable-bare-node-builtins", "deno-entry.mjs"]

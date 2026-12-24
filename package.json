@@ -34,7 +34,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "!dist/runtime/api/docs"
   ],
   "engines": {
     "node": ">=22.22.0"
@@ -47,7 +48,10 @@
     "dev": "nuxi dev playground",
     "dev:build": "nuxi build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxi prepare playground && nuxi prepare docs/tutorial/app",
-    "release": "npm run lint && npm run test && npm run prepack && changelogen --minor --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
+    "release": "npm run lint && npm run test && npm run prepack && changelogen --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
+    "release:patch": "npm run lint && npm run test && npm run prepack && changelogen --patch --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
+    "release:minor": "npm run lint && npm run test && npm run prepack && changelogen --minor --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
+    "release:major": "npm run lint && npm run test && npm run prepack && changelogen --major --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
     "release:next": "npm run lint && npm run test && npm run prepack && changelogen --prerelease=alpha --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",

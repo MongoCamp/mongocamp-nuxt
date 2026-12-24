@@ -7,7 +7,7 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 - [ ] `AUTH_SECRET`: your own secret for the tokens, shared by every instance. Without it the server generates one and stores it in the database.
 - [ ] Change the password of `admin`, which the first start printed to the log, or remove that user. Better: set `AUTH_ADMIN_PASSWORD` before the first start so no password is printed.
 - [ ] Api keys only on the server: the module option `apiKey` is private and never sent to the browser. `useMongocampEventApi(event)` calls without a token run with the rights of the **key's** user; a token that you pass is used instead (up to 3.5 the key won, even when a token was given). Pass the token of the request wherever a call should run with the rights of the caller.
-- [ ] Rate limiting of `/auth/login` and of Basic auth belongs in front of the server (reverse proxy, platform). The server compares passwords and api keys in constant time but does not count attempts.
+- [ ] Failed logins (`/auth/login` and Basic auth) are limited by the server: `RATE_LIMIT_LOGIN` (default `10/15m` since 3.0, per user and address, then `429` with `Retry-After`; empty switches it off). With several instances set `RATE_LIMIT_STORE=mongo` (shared counters; `memory` counts per instance), and behind a proxy list it in `RATE_LIMIT_TRUSTED_PROXIES`, otherwise `X-Forwarded-For` is ignored and every client counts as the proxy's address. Passwords and api keys are compared in constant time. See [Rate limits](#operations) below.
 
 ## What clients may send
 
@@ -41,6 +41,8 @@ What to set and check before a MongoCamp server, embedded or standalone, goes li
 - [ ] Migrations: `MIGRATIONS_ON_START=check` when a pipeline runs `mongocamp migrate up` before the rollout ([Migrations](/server/migrations)).
 - [ ] Rate limits: `RATE_LIMIT_LOGIN` (default `10/15m` since 3.0) against password guessing; `RATE_LIMIT_STORE=mongo` with several instances; behind a proxy `RATE_LIMIT_TRUSTED_PROXIES` (otherwise `X-Forwarded-For` is ignored). Optional `RATE_LIMIT_REQUESTS`.
 - [ ] Compression: by the proxy, or without one `RESPONSE_COMPRESSION=true` (3.0); a page of 1000 documents goes from about 270 kB to 19 kB.
-- [ ] Backups: a job with class `mongocamp.BackupJob` and a cron, `BACKUP_RETENTION`, `BACKUP_DIRECTORY` on a volume (or the bucket `mc_backups` — then back up the database as well). Test a restore: `mongocamp restore <id>` writes into a new database.
+- [ ] Backups: a job with class `mongocamp.BackupJob` and a cron, `BACKUP_RETENTION`, `BACKUP_DIRECTORY` on a volume (or the bucket `mc_backups`, the default when `BACKUP_DIRECTORY` is not set — then back up the database as well). Test a restore: `mongocamp restore <id>` writes into a new database.
+  - In the images the server runs as uid `65532`. They have `/opt/mongocamp/backups` for this, owned by that user: set `BACKUP_DIRECTORY=/opt/mongocamp/backups` and mount the volume there. A named volume takes the ownership of the directory; a bind mount (or another directory) must be writable by uid `65532` (`chown 65532 <dir>`).
+  - The Deno image may write only to `/opt/mongocamp/backups` (`--allow-write=/opt/mongocamp/backups` in its `CMD`); another directory needs a `CMD` with its own `--allow-write=<dir>`.
 - [ ] Tracing: `server.use(tracing())` with your OpenTelemetry SDK, or `OTEL_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT` for the standalone server; user ids are hashed unless `OTEL_HASH_USER_ID=false`.
 - [ ] The standalone server handles `SIGTERM`. The embedded server closes with Nitro: live updates end first, then the jobs and the database connection.
