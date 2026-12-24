@@ -1,6 +1,18 @@
 # Changelog
 
 
+## v4.0.1
+
+[compare changes](https://github.com/MongoCamp/mongocamp-nuxt/compare/v4.0.0...v4.0.1)
+
+### 🤖 CI
+
+- **release:** Publish with npm trusted publishing instead of a token ([33471a7](https://github.com/MongoCamp/mongocamp-nuxt/commit/33471a7))
+
+### ❤️ Contributors
+
+- Sfxcode ([@sfxcode](https://github.com/sfxcode))
+
 ## v3.7.0
 
 [compare changes](https://github.com/MongoCamp/nuxt-mongocamp-server/compare/v3.6.0...v3.7.0)
