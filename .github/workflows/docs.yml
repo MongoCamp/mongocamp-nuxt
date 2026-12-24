@@ -22,11 +22,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # lastUpdated needs the git history
       - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: "pnpm"
@@ -34,7 +34,7 @@ jobs:
       - run: pnpm install --filter mongocamp-docs...
       - run: pnpm docs:build
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: docs/.vitepress/dist
 
@@ -50,6 +50,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       # reads the Pages settings (pages permission), so it runs here; the build uses no output of it
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
