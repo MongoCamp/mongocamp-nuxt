@@ -74,13 +74,14 @@ describe('the findings of the 4.0 security review', () => {
         expect(projected.status, JSON.stringify(expression)).toBe(403)
         const filtered = await find(ann, 'sr4_staff', { filter: { $expr: { $gt: [expression, 150_000] } } })
         expect(filtered.status, JSON.stringify(expression)).toBe(403)
-        // an aggregation unsets the hidden paths before the stages of the client: the expression finds no value
+        // an aggregation unsets the hidden paths before the stages of the client: the expression finds no value (200), or the server (403)
+        // or MongoDB itself (400, older versions refuse some of the shapes) refuses it
         const projectedStage = await aggregate(ann, 'sr4_staff', [{ stage: 'project', value: { x: expression } }])
         if (projectedStage.status === 200) {
           expect(JSON.stringify(await projectedStage.json()), JSON.stringify(expression)).not.toContain('200000')
         }
         else {
-          expect(projectedStage.status, JSON.stringify(expression)).toBe(403)
+          expect([400, 403], JSON.stringify(expression)).toContain(projectedStage.status)
         }
       }
     })
