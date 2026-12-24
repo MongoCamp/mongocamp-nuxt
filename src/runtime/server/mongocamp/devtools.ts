@@ -1,4 +1,4 @@
-import { declarationInfo, migrationStatusJson } from '@sfxcode/mongocamp-server-core'
+import { declarationInfo, migrationStatusJson } from '@mongocamp/server-core'
 import { defineHandler } from 'nitro'
 import { devtoolsPage } from './devtools-page'
 import { useMongocampCore } from './core'

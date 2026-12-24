@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection, MongocampError } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, MongocampError } from '@mongocamp/server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { isInProcess } from './setup/target'

@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { createHooks } from 'hookable'
 import { describe, expect, it } from 'vitest'
-import type { MongocampEvent, MongocampLogger, MongocampServer } from '@sfxcode/mongocamp-server-core'
-import { connectHooks, metrics, requestLogging } from '@sfxcode/mongocamp-server-core'
+import type { MongocampEvent, MongocampLogger, MongocampServer } from '@mongocamp/server-core'
+import { connectHooks, metrics, requestLogging } from '@mongocamp/server-core'
 import { adminCredentials } from './setup/seed'
 import { bearer, isInProcess, loginToken, startExtraServer, target, withDatabase } from './setup/target'
 

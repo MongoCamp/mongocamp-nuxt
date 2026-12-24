@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ActAsHeader } from '@sfxcode/mongocamp-server-core'
+import { ActAsHeader } from '@mongocamp/server-core'
 import { apis, bearer, isInProcess, loginToken, request, startExtraServer } from './setup/target'
 
 // security review C3 (act-as refuses a disabled user) and C5 (the filter of the admin user and role lists is text, not a regular expression)

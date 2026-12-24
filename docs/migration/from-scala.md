@@ -1,6 +1,6 @@
 # Migration from the Scala MongoCamp server
 
-The TypeScript server (`@sfxcode/mongocamp-server-core`, standalone in `apps/server`, embedded through the Nuxt module) implements in
+The TypeScript server (`@mongocamp/server-core`, standalone in `apps/server`, embedded through the Nuxt module) implements in
 its 1.x releases the same OpenAPI contract (`openapi/docs.yaml`, 93 operations) as the Scala `mongocamp-server` 1.9.x; clients such as
 `nuxt-ui-mongocamp` and the generated client of this module work unchanged with 1.x.
 

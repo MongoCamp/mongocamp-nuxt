@@ -1,4 +1,4 @@
-import { MongocampError } from '@sfxcode/mongocamp-server-core'
+import { MongocampError } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 type Item = { qty: unknown, price: unknown }

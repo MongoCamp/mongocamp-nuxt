@@ -60,7 +60,7 @@ export function collectionsServerTemplate(files: CollectionFile[], rootDir: stri
 export function collectionsTypeTemplate(files: CollectionFile[], typesDir: string): string {
   const entries = (type: string) => files.map(file => `    ${JSON.stringify(file.key)}: ${type}<typeof import(${JSON.stringify(importPath(typesDir, file.path))}).default>`)
   return [
-    'import type { ExpandedDocument, ExpandHead, ExpandPath, InferDocument, InferDocumentInput, InferRefs, InferViews } from \'@sfxcode/mongocamp-server-core\'',
+    'import type { ExpandedDocument, ExpandHead, ExpandPath, InferDocument, InferDocumentInput, InferRefs, InferViews } from \'@mongocamp/server-core\'',
     '',
     'declare global {',
     '  /** The documents of the declared collections (`server/mongocamp/<name>.ts`) as they are stored, by file name. */',
@@ -94,7 +94,7 @@ export function collectionsTypeTemplate(files: CollectionFile[], typesDir: strin
 /** The types of the virtual module for the server code. */
 export const collectionsVirtualModuleTypes = [
   `declare module '${CollectionsVirtualModule}' {`,
-  '  import type { MongocampCollectionDefinition } from \'@sfxcode/mongocamp-server-core\'',
+  '  import type { MongocampCollectionDefinition } from \'@mongocamp/server-core\'',
   '  export const declarations: Array<{ key: string, source: string, definition: MongocampCollectionDefinition }>',
   '}',
   '',
@@ -126,15 +126,15 @@ export function definitionsServerTemplate(files: CollectionFile[], rootDir: stri
 /** The types of the virtual modules of migrations and seeds. */
 export const definitionsVirtualModuleTypes = [
   `declare module '${MigrationsVirtualModule}' {`,
-  '  import type { MigrationDefinition } from \'@sfxcode/mongocamp-server-core\'',
+  '  import type { MigrationDefinition } from \'@mongocamp/server-core\'',
   '  export const migrations: Array<{ id: string, source: string, definition: MigrationDefinition }>',
   '}',
   `declare module '${BucketsVirtualModule}' {`,
-  '  import type { MongocampBucketDefinition } from \'@sfxcode/mongocamp-server-core\'',
+  '  import type { MongocampBucketDefinition } from \'@mongocamp/server-core\'',
   '  export const buckets: Array<{ id: string, source: string, definition: MongocampBucketDefinition }>',
   '}',
   `declare module '${SeedsVirtualModule}' {`,
-  '  import type { SeedDefinition } from \'@sfxcode/mongocamp-server-core\'',
+  '  import type { SeedDefinition } from \'@mongocamp/server-core\'',
   '  export const seeds: Array<{ id: string, source: string, definition: SeedDefinition }>',
   '}',
   '',
@@ -143,7 +143,7 @@ export const definitionsVirtualModuleTypes = [
 /** The metadata types of the declared buckets (2.11.0, `server/mongocamp/buckets/<name>.ts`) for `useMongocampBucket(name)`. */
 export function bucketsTypeTemplate(files: CollectionFile[], typesDir: string): string {
   return [
-    'import type { InferBucketMetadata } from \'@sfxcode/mongocamp-server-core\'',
+    'import type { InferBucketMetadata } from \'@mongocamp/server-core\'',
     '',
     'declare global {',
     '  /** The metadata of the files of the declared buckets, by file name. */',

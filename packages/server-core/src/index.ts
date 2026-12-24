@@ -1,4 +1,4 @@
-// The entry of @sfxcode/mongocamp-server-core.
+// The entry of @mongocamp/server-core.
 //
 // Public API: the exports of the first part — creating and embedding the server, configuration, errors, declared collections, the server
 // collection, events, hooks, features and jobs. They follow semver.

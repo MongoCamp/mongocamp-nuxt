@@ -1,4 +1,4 @@
-import type { MongocampCollectionDefinition } from '@sfxcode/mongocamp-server-core'
+import type { MongocampCollectionDefinition } from '@mongocamp/server-core'
 
 /**
  * The declared collections of the standalone server (2.3.0): a schema per collection validates the documents written through the API and
@@ -7,7 +7,7 @@ import type { MongocampCollectionDefinition } from '@sfxcode/mongocamp-server-co
  *
  *   import { ObjectId } from 'mongodb'
  *   import { z } from 'zod'
- *   import { defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+ *   import { defineMongocampCollection } from '@mongocamp/server-core'
  *
  *   export const declarations = [
  *     defineMongocampCollection({

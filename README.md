@@ -12,7 +12,7 @@ Nuxt module wrapping a generated OpenAPI client for [MongoCamp](https://mongocam
 
 The module works in two modes:
 
-- **Embedded server** (`server.enabled`): the MongoCamp API runs inside the Nitro of your application (`@sfxcode/mongocamp-server-core`). No second application is needed.
+- **Embedded server** (`server.enabled`): the MongoCamp API runs inside the Nitro of your application (`@mongocamp/server-core`). No second application is needed.
 - **External server**: the module is a client for a running server at `url`.
 
 The module runs on **Nitro 3 / h3 2**. Nuxt 4.7 builds with Nitro 3 (`@nuxt/nitro-v3-server`) when the application declares `nitro`:

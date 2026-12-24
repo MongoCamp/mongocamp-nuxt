@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { migrations, seeds, SystemUser } from '@sfxcode/mongocamp-server-core'
+import { migrations, seeds, SystemUser } from '@mongocamp/server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { isInProcess } from './setup/target'

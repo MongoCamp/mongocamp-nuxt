@@ -1,5 +1,5 @@
-import type { MongocampServer } from '@sfxcode/mongocamp-server-core'
-import { connectHooks, createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import type { MongocampServer } from '@mongocamp/server-core'
+import { connectHooks, createMongocampServer } from '@mongocamp/server-core'
 import { useNitroApp } from 'nitro/app'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 

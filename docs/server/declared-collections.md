@@ -43,7 +43,7 @@ Layers can declare collections too; a file of the application wins over a layer 
 With your own host or the [standalone server](/server/standalone#declared-collections), register declarations as a feature:
 
 ```ts
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection } from '@mongocamp/server-core'
 
 await server.use(collections([orders, customers]))
 ```
@@ -213,7 +213,7 @@ export default defineMongocampCollection({
 
 ```ts
 // server/plugins/notes.ts: rules beyond the behaviours stay before-hooks
-import { MongocampError } from '@sfxcode/mongocamp-server-core'
+import { MongocampError } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {
@@ -230,7 +230,7 @@ export default definePlugin((nitroApp) => {
 The rules of one collection can live in its declaration, typed by the schema (no `Record<string, unknown>` casts):
 
 ```ts
-import { MongocampError } from '@sfxcode/mongocamp-server-core'
+import { MongocampError } from '@mongocamp/server-core'
 
 export default defineMongocampCollection({
   name: 'orders',

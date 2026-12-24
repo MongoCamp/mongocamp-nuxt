@@ -1,5 +1,5 @@
-import { connectHooks, createMongocampServer } from '@sfxcode/mongocamp-server-core'
-import type { MongocampLogger, MongocampServer, RequestLog } from '@sfxcode/mongocamp-server-core'
+import { connectHooks, createMongocampServer } from '@mongocamp/server-core'
+import type { MongocampLogger, MongocampServer, RequestLog } from '@mongocamp/server-core'
 import { log } from 'evlog'
 import { useNitroApp } from 'nitro/app'
 // the version of the main package (@mongocamp/nuxt), bundled at build time; the embedded server reports the same

@@ -1,4 +1,4 @@
-import type { ServerCollection } from '@sfxcode/mongocamp-server-core'
+import type { ServerCollection } from '@mongocamp/server-core'
 import type { ClientSession, TransactionOptions } from 'mongodb'
 import type { MongocampCollectionName, MongocampDocument, MongocampDocumentInput, MongocampRefs } from '../../types/collections'
 import { useMongocampCore } from '../mongocamp/core'

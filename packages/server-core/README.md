@@ -1,11 +1,11 @@
-# @sfxcode/mongocamp-server-core
+# @mongocamp/server-core
 
 The MongoCamp REST API (`openapi/docs.yaml`) as a framework-neutral core: `createMongocampServer()` returns a web standard
 `fetch(Request): Promise<Response>` handler. It is hosted by `apps/server` (Nitro 3, standalone) or embedded in a Nuxt
 application.
 
 ```ts
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
 
 const server = await createMongocampServer({
   connectionUri: 'mongodb://localhost:27017', // or the CONNECTION_* configurations

@@ -1,4 +1,4 @@
-import { collections } from '@sfxcode/mongocamp-server-core'
+import { collections } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 import { declarations } from '../collections'
 

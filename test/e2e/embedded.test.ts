@@ -66,7 +66,7 @@ describe('a Nuxt app with the embedded server', () => {
 
   it('serves the generated client in server code as useMongocampEventApi (2.8.0)', async () => {
     const answer = await $fetch<{ core: { name: string, version: string } }>('/api/server-version')
-    expect(answer.core.name).toBe('@sfxcode/mongocamp-server-core')
+    expect(answer.core.name).toBe('@mongocamp/server-core')
   })
 
   it('generates the types of the declared collections', () => {

@@ -11,7 +11,7 @@ import type { MongocampServer } from './server'
 import { createMongocampServer } from './server'
 
 /**
- * Test helpers for applications (2.10.0): `@sfxcode/mongocamp-server-core/testing`.
+ * Test helpers for applications (2.10.0): `@mongocamp/server-core/testing`.
  *
  *   const server = await createMongocampTestServer({
  *     collections: [orders, customers],

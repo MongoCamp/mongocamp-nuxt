@@ -1,6 +1,6 @@
 // 2.4: a Nitro route with the server collection — the caller's rights (its token), validation, behaviours and events as in the API.
 // The customer is looked up by name or created, the order refers to it (refs: { customerId: 'playground_customers' }).
-import { toErrorResponse } from '@sfxcode/mongocamp-server-core'
+import { toErrorResponse } from '@mongocamp/server-core'
 import { ObjectId } from 'mongodb'
 import { defineHandler } from 'nitro'
 import { readBody } from 'nitro/h3'

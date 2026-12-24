@@ -1,5 +1,5 @@
 // The example of docs/guide/coming-from-mongoose.md (3.0.0: one source for the page and test/contract/mongoose-examples.test.ts).
-import { defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { defineMongocampCollection } from '@mongocamp/server-core'
 // #region declaration
 // server/mongocamp/orders.ts
 import { z } from 'zod'

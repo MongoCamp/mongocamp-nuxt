@@ -1,4 +1,4 @@
-import { toErrorResponse } from '@sfxcode/mongocamp-server-core'
+import { toErrorResponse } from '@mongocamp/server-core'
 import { defineHandler } from 'nitro'
 import { readBody } from 'nitro/h3'
 

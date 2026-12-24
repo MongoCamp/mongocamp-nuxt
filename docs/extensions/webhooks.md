@@ -27,7 +27,7 @@ The documents are read as the server, not as a user: the scopes of a collection 
 In code (not changeable over the API):
 
 ```ts
-import { webhooks } from '@sfxcode/mongocamp-server-core'
+import { webhooks } from '@mongocamp/server-core'
 
 await server.use(webhooks([{ id: 'erp', url: process.env.ERP_HOOK!, events: ['document:create'], collections: ['orders'], secret: process.env.ERP_SECRET!, active: true }]))
 ```
@@ -47,7 +47,7 @@ x-mongocamp-signature: t=1733300000,v1=5f2b…
 `v1` is the HMAC-SHA256 (hex) of `<t>.<body>` with the secret. Check it, and the age of `t`, before trusting a call:
 
 ```ts
-import { verifyWebhookSignature } from '@sfxcode/mongocamp-server-core'
+import { verifyWebhookSignature } from '@mongocamp/server-core'
 
 const ok = verifyWebhookSignature(secret, request.headers.get('x-mongocamp-signature') ?? '', await request.text()) // 5 minutes tolerance
 ```

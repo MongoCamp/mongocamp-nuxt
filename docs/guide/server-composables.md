@@ -83,7 +83,7 @@ A `MongocampError` that leaves a Nitro route is an unexpected error for Nitro: t
 
 ```ts
 // server/api/orders.post.ts
-import { toErrorResponse } from '@sfxcode/mongocamp-server-core'
+import { toErrorResponse } from '@mongocamp/server-core'
 import { defineHandler } from 'nitro'
 import { readBody } from 'nitro/h3'
 
@@ -102,13 +102,13 @@ export default defineHandler(async (event) => {
 `defineHandler` and `definePlugin` come from `nitro`, the h3 helpers (`readBody`, `getRouterParam`, `HTTPError`, ...) from `nitro/h3`.
 :::
 
-With your own host the same is `server.collection('orders', { user })` of `@sfxcode/mongocamp-server-core`.
+With your own host the same is `server.collection('orders', { user })` of `@mongocamp/server-core`.
 
 Use the driver (`(await useMongocampCore()).context.database`) for work that must not go through the rules: migrations, bulk fixes, reports over all data.
 
 ## `useMongocampCore()`
 
-Only with `server.enabled`. Resolves to the embedded server instance (`MongocampServer` of `@sfxcode/mongocamp-server-core`):
+Only with `server.enabled`. Resolves to the embedded server instance (`MongocampServer` of `@mongocamp/server-core`):
 
 ```ts
 interface MongocampServer {

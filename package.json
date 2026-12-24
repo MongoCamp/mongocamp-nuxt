@@ -39,8 +39,8 @@
     "dev": "nuxi dev playground",
     "dev:build": "nuxi build playground",
     "dev:prepare": "nuxt-module-build build --stub && nuxt-module-build prepare && nuxi prepare playground && nuxi prepare docs/tutorial/app",
-    "release": "npm run lint && npm run test && npm run prepack && changelogen --minor --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && pnpm -r --include-workspace-root --filter @sfxcode/mongocamp-server-core --filter @sfxcode/mongocamp-client --filter @mongocamp/nuxt publish --access public && git push --follow-tags && changelogen gh release",
-    "release:next": "npm run lint && npm run test && npm run prepack && changelogen --prerelease=alpha --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && pnpm -r --include-workspace-root --filter @sfxcode/mongocamp-server-core --filter @sfxcode/mongocamp-client --filter @mongocamp/nuxt publish --access public --tag next && git push --follow-tags && changelogen gh release",
+    "release": "npm run lint && npm run test && npm run prepack && changelogen --minor --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
+    "release:next": "npm run lint && npm run test && npm run prepack && changelogen --prerelease=alpha --release --no-commit --no-tag --no-github && node scripts/sync-versions.mjs --commit && git push --follow-tags",
     "lint": "eslint .",
     "lint:fix": "eslint --fix .",
     "test": "vitest run",
@@ -55,7 +55,7 @@
     "docs:dev": "pnpm --filter mongocamp-docs dev",
     "docs:build": "pnpm --filter mongocamp-docs build",
     "docs:preview": "pnpm --filter mongocamp-docs preview",
-    "codegen": "pnpm api-codegen && pnpm --filter @sfxcode/mongocamp-server-core api-types && pnpm --filter @sfxcode/mongocamp-server-core operations",
+    "codegen": "pnpm api-codegen && pnpm --filter @mongocamp/server-core api-types && pnpm --filter @mongocamp/server-core operations",
     "codegen:check": "pnpm codegen && git diff --exit-code -- src/runtime/api packages/server-core/src/generated",
     "typecheck": "vue-tsc --noEmit && vue-tsc -b playground --noEmit && vue-tsc -b docs/tutorial/app --noEmit && pnpm -r typecheck",
     "test:contract:coverage": "vitest run --config vitest.contract.config.ts --coverage",
@@ -66,7 +66,7 @@
   "dependencies": {
     "@nuxt/devtools-kit": "^4.4.0",
     "@nuxt/kit": "^4.7.1",
-    "@sfxcode/mongocamp-server-core": "workspace:*",
+    "@mongocamp/server-core": "workspace:*",
     "bson": "^8.0.0",
     "consola": "^3.4.2",
     "defu": "^6.1.7"

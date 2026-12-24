@@ -8,7 +8,7 @@ import { createSseParser } from '../../../src/runtime/utils/sse'
 import { MongocampRequestError } from '../../../src/runtime/utils/requestError'
 
 /**
- * `@sfxcode/mongocamp-client` (2.10.0): a MongoCamp server from any JavaScript app without Nuxt — Node scripts, Vue or React apps, other
+ * `@mongocamp/client` (2.10.0): a MongoCamp server from any JavaScript app without Nuxt — Node scripts, Vue or React apps, other
  * frameworks. The generated API of the module and a small typed layer over it; documents come decoded (`ObjectId`, `Date`) and are sent as
  * Extended JSON.
  *

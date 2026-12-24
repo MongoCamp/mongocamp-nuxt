@@ -6,7 +6,7 @@ Since 3.0 the server can speak the [Model Context Protocol](https://modelcontext
 
 ```ts
 // a Nuxt app: server/plugins/mcp.ts
-import { mcp } from '@sfxcode/mongocamp-server-core'
+import { mcp } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {

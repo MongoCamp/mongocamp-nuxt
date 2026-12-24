@@ -185,15 +185,15 @@ importers:
 
   .:
     dependencies:
+      '@mongocamp/server-core':
+        specifier: workspace:*
+        version: link:packages/server-core
       '@nuxt/devtools-kit':
         specifier: ^4.4.0
         version: 4.4.0(@nuxt/kit@4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.2)(mlly@1.8.2)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5)(webpack@5.114.2(cssnano@9.9.0(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(svgo@4.1.0))))(nitro@3.0.26122300)(nitropack@2.14.0(acorn@8.19.2)(bare-buffer@3.7.4)(rolldown@1.5.1)(srvx@1.0.11)(supports-color@10.2.2)(vite@8.4.5)(webpack@5.114.2(cssnano@9.9.0(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(svgo@4.1.0)))(vite@8.4.5)
       '@nuxt/kit':
         specifier: ^4.7.1
         version: 4.7.1(@nuxt/schema@4.7.1)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.2)(jiti@2.7.0)(magic-string@1.5.2)(mlly@1.8.2)(rolldown@1.5.1)(unplugin@3.8.0(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.71.1)(vite@8.4.5)(webpack@5.114.2(cssnano@9.9.0(postcss@8.5.35))(csso@5.0.5)(esbuild@0.28.2)(lightningcss@1.33.0)(postcss@8.5.35)(sharp@0.35.6(@types/node@26.6.12))(svgo@4.1.0)))
-      '@sfxcode/mongocamp-server-core':
-        specifier: workspace:*
-        version: link:packages/server-core
       bson:
         specifier: ^8.0.0
         version: 8.0.0
@@ -273,6 +273,9 @@ importers:
 
   apps/server:
     dependencies:
+      '@mongocamp/server-core':
+        specifier: workspace:*
+        version: link:../../packages/server-core
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -282,9 +285,6 @@ importers:
       '@opentelemetry/sdk-trace-node':
         specifier: ^2.12.2
         version: 2.12.2(@opentelemetry/api@1.10.0)
-      '@sfxcode/mongocamp-server-core':
-        specifier: workspace:*
-        version: link:../../packages/server-core
       evlog:
         specifier: 2.41.0
         version: 2.41.0(6e99fc9adb40bad93d07b969c6e62ab5)

@@ -1,4 +1,4 @@
-import { ConfigKeys, tracing } from '@sfxcode/mongocamp-server-core'
+import { ConfigKeys, tracing } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 /**

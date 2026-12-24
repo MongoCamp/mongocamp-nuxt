@@ -1,6 +1,6 @@
 import type { Ref } from 'vue'
 import type { DeleteResponse, InsertResponse, UpdateResponse } from '../api'
-import type { ExpandedDocument, ExpandHead, ExpandPath } from '@sfxcode/mongocamp-server-core'
+import type { ExpandedDocument, ExpandHead, ExpandPath } from '@mongocamp/server-core'
 import type { MongocampRequestError } from '../utils/requestError'
 
 /**

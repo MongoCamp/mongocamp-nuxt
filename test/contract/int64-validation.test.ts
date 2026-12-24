@@ -1,7 +1,7 @@
 import { Double, Int32, Long } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection } from '@mongocamp/server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { isInProcess } from './setup/target'

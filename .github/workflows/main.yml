@@ -1,6 +1,8 @@
 name: ci
 
 on:
+  # called by release.yml: a release is only published after the whole pipeline passed on the tagged commit
+  workflow_call:
   push:
     branches:
       - main

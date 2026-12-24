@@ -1,9 +1,9 @@
-import type { AuthorizedUser, ServerCollection } from '@sfxcode/mongocamp-server-core'
+import type { AuthorizedUser, ServerCollection } from '@mongocamp/server-core'
 import type { H3Event } from 'h3'
 import type { MongocampCollectionName, MongocampDocument, MongocampDocumentInput, MongocampRefs } from '../../types/collections'
 import { useMongocampCore } from '../mongocamp/core'
 
-export { SystemUser as MongocampSystemUser } from '@sfxcode/mongocamp-server-core'
+export { SystemUser as MongocampSystemUser } from '@mongocamp/server-core'
 
 /**
  * The documents of a collection in a Nitro route (2.4.0), typed like `useMongocampCollection` in the browser and with the same rules as

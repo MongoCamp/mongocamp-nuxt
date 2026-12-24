@@ -118,7 +118,7 @@ The server listens on `SERVER_INTERFACE:SERVER_PORT` (default `0.0.0.0:8080`). N
 ```ts
 // apps/server/collections/index.ts
 import { z } from 'zod'
-import { defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { defineMongocampCollection } from '@mongocamp/server-core'
 
 export const declarations = [
   defineMongocampCollection({

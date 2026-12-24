@@ -153,7 +153,7 @@ export default defineNuxtModule<ModuleOptions>({
       addTypeTemplate({
         filename: 'types/mongocamp-hooks.d.ts',
         getContents: () => [
-          'import type { MongocampHooks } from \'@sfxcode/mongocamp-server-core\'',
+          'import type { MongocampHooks } from \'@mongocamp/server-core\'',
           'declare module \'nitro/types\' {',
           '  interface NitroRuntimeHooks extends MongocampHooks {}',
           '}',
@@ -169,11 +169,11 @@ export default defineNuxtModule<ModuleOptions>({
       const dirs = collectionDirs(nuxt.options._layers, server.collectionsDir)
       const scan = () => scanCollections(dirs, dir => resolveFiles(dir, CollectionFilePattern))
       if (server.enabled) {
-        addServerImports([{ name: 'defineMongocampCollection', from: '@sfxcode/mongocamp-server-core' }])
+        addServerImports([{ name: 'defineMongocampCollection', from: '@mongocamp/server-core' }])
         addServerTemplate({ filename: CollectionsVirtualModule, getContents: async () => collectionsServerTemplate(await scan(), nuxt.options.rootDir) })
         addTypeTemplate({ filename: 'types/mongocamp-collections-virtual.d.ts', getContents: () => collectionsVirtualModuleTypes }, { nitro: true })
         // 2.11.0: migrations and seeds in server/mongocamp/migrations/ and server/mongocamp/seeds/ (the file name is the id)
-        addServerImports(['defineMongocampMigration', 'defineMongocampSeed', 'defineMongocampBucket'].map(name => ({ name, from: '@sfxcode/mongocamp-server-core' })))
+        addServerImports(['defineMongocampMigration', 'defineMongocampSeed', 'defineMongocampBucket'].map(name => ({ name, from: '@mongocamp/server-core' })))
         for (const [subdir, filename, exportName] of [[MigrationsSubdir, MigrationsVirtualModule, 'migrations'], [SeedsSubdir, SeedsVirtualModule, 'seeds'], [BucketsSubdir, BucketsVirtualModule, 'buckets']] as const) {
           const subdirs = subDirs(dirs, subdir)
           addServerTemplate({ filename, getContents: async () => definitionsServerTemplate(await scanCollections(subdirs, dir => resolveFiles(dir, CollectionFilePattern)), nuxt.options.rootDir, exportName) })

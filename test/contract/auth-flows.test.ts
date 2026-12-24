@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AuthMail } from '@sfxcode/mongocamp-server-core'
+import type { AuthMail } from '@mongocamp/server-core'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { bearer, isInProcess, loginToken, request, startExtraServer } from './setup/target'

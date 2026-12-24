@@ -23,7 +23,7 @@ describe('GET /version', () => {
 
   it('names the core and its version (2.8.0)', async () => {
     const body = await (await request('/version')).json() as { core: { name: string, version: string } }
-    expect(body.core.name).toBe('@sfxcode/mongocamp-server-core')
+    expect(body.core.name).toBe('@mongocamp/server-core')
     expect(body.core.version).toMatch(/^\d+\.\d+\.\d+/)
     expect((await apis().systemApi.version()).core).toEqual(body.core)
   })

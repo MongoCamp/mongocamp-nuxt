@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Db } from 'mongodb'
 import { GridFSBucket } from 'mongodb'
-import { convertFields, decodeAny, parseJson } from '@sfxcode/mongocamp-server-core'
+import { convertFields, decodeAny, parseJson } from '@mongocamp/server-core'
 
 /** Password hash of the Scala server (`AuthHolder.encryptPassword`): SHA-256, lower case hex. */
 export function encryptPassword(password: string): string {

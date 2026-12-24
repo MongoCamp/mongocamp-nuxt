@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { call, documentsPath } from './setup/http'
 import { bearer, isInProcess, loginToken, request, startExtraServer } from './setup/target'
-import { SystemUser } from '@sfxcode/mongocamp-server-core'
+import { SystemUser } from '@mongocamp/server-core'
 
 // 2.5.0 (plan 06): FILTER_OPERATORS_DENIED ($where, $function, $accumulator by default) in every filter, projection and update of a client
 // given as JSON (export and the GET routes take Lucene filters, which cannot express them)

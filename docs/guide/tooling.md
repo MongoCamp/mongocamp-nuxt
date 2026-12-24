@@ -4,14 +4,14 @@ Version 2.10 adds tools around the server. None of them changes how an applicati
 
 ## Test helpers
 
-`@sfxcode/mongocamp-server-core/testing` starts a server for the tests of your application:
+`@mongocamp/server-core/testing` starts a server for the tests of your application:
 
 - It uses a fresh database on a running MongoDB.
 - Users and roles are static (`AUTH_USERS`, `AUTH_ROLES`), not stored in `mc_users`.
 - Your declarations are registered and the seed documents inserted.
 
 ```ts
-import { createMongocampTestServer } from '@sfxcode/mongocamp-server-core/testing'
+import { createMongocampTestServer } from '@mongocamp/server-core/testing'
 import orders from '../server/mongocamp/orders'
 
 const server = await createMongocampTestServer({
@@ -63,10 +63,10 @@ The tab answers requests to localhost only, and production builds do not have it
 
 ## A client without Nuxt
 
-`@sfxcode/mongocamp-client` gives apps without Nuxt (Node scripts, Vue or React apps, other frameworks) the generated API of the module plus a small typed layer:
+`@mongocamp/client` gives apps without Nuxt (Node scripts, Vue or React apps, other frameworks) the generated API of the module plus a small typed layer:
 
 ```ts
-import { createMongocampClient } from '@sfxcode/mongocamp-client'
+import { createMongocampClient } from '@mongocamp/client'
 
 interface Collections { orders: Order }
 const client = createMongocampClient<Collections>({ url: 'https://example.com/api/mongocamp-server' })

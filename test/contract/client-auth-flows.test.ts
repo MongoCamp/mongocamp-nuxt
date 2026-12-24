@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import type { AuthMail } from '@sfxcode/mongocamp-server-core'
+import type { AuthMail } from '@mongocamp/server-core'
 import { createMongocampClient } from '../../packages/client/src'
 import { MongocampRequestError } from '../../src/runtime/utils/requestError'
 import { adminCredentials } from './setup/seed'

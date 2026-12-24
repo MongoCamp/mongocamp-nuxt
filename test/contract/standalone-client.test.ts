@@ -3,13 +3,13 @@ import { ObjectId as BsonObjectId } from 'bson'
 import { ObjectId } from 'mongodb'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { collections, defineMongocampCollection, defineMongocampView } from '@sfxcode/mongocamp-server-core'
+import { collections, defineMongocampCollection, defineMongocampView } from '@mongocamp/server-core'
 import { createMongocampClient } from '../../packages/client/src'
 import { adminCredentials } from './setup/seed'
 import type { ExtraServer } from './setup/target'
 import { isInProcess, startExtraServer, withDatabase } from './setup/target'
 
-// 2.10.0 (plan 10 phase 18): @sfxcode/mongocamp-client — the server from a script without Nuxt
+// 2.10.0 (plan 10 phase 18): @mongocamp/client — the server from a script without Nuxt
 
 describe.runIf(isInProcess())('framework-free client', () => {
   const suffix = randomBytes(3).toString('hex')

@@ -69,7 +69,7 @@ Requests to `/api/mongocamp-server/**` then carry the `mongocamp` fields in the 
 The core takes the event of the request and its id as options of `fetch`, and a `logger` for its own messages (start, failed jobs, 5xx errors). Anything with `set(fields)` works as the event, and anything with `info`, `warn` and `error` works as the logger:
 
 ```ts
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
 import { createRequestLogger, initLogger, log } from 'evlog'
 
 initLogger({ env: { service: 'my-api' } })
@@ -104,7 +104,7 @@ export default {
 
 ```ts
 // server/plugins/monitoring.ts: the same as the module options, by hand
-import { metrics, requestLogging } from '@sfxcode/mongocamp-server-core'
+import { metrics, requestLogging } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {

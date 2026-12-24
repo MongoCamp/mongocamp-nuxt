@@ -3,8 +3,8 @@ import { MongoClient } from 'mongodb'
 import type { Server } from 'srvx'
 import { serve } from 'srvx'
 import type { TestProject } from 'vitest/node'
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
-import type { MongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
+import type { MongocampServer } from '@mongocamp/server-core'
 import { adminCredentials, CountingTestJob, seedTestData, seedUsersAndRoles, testUserCredentials } from './seed'
 
 declare module 'vitest' {

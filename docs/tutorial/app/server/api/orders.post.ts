@@ -1,5 +1,5 @@
 // #region route
-import { toErrorResponse } from '@sfxcode/mongocamp-server-core'
+import { toErrorResponse } from '@mongocamp/server-core'
 import { ObjectId } from 'mongodb'
 import { defineHandler } from 'nitro'
 import { readBody } from 'nitro/h3'

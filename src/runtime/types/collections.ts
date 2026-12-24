@@ -1,4 +1,4 @@
-import type { ExpandedDocument, ExpandHead, ExpandPath } from '@sfxcode/mongocamp-server-core'
+import type { ExpandedDocument, ExpandHead, ExpandPath } from '@mongocamp/server-core'
 
 /**
  * The documents of the declared collections by name (2.3.0). Empty here; the module adds the declarations of `server/mongocamp/*.ts`

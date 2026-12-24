@@ -22,7 +22,7 @@ export default defineMongocampCollection({
 })
 ```
 
-`defineMongocampView` comes from `@sfxcode/mongocamp-server-core`.
+`defineMongocampView` comes from `@mongocamp/server-core`.
 
 ## Calling a view
 

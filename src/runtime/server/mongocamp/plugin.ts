@@ -1,5 +1,5 @@
-import type { MongocampHooks } from '@sfxcode/mongocamp-server-core'
-import { buckets as bucketsFeature, collections, metrics, migrations as migrationsFeature, requestLogging, seeds as seedsFeature } from '@sfxcode/mongocamp-server-core'
+import type { MongocampHooks } from '@mongocamp/server-core'
+import { buckets as bucketsFeature, collections, metrics, migrations as migrationsFeature, requestLogging, seeds as seedsFeature } from '@mongocamp/server-core'
 import { declarations } from '#mongocamp/collections'
 import { migrations } from '#mongocamp/migrations'
 import { seeds } from '#mongocamp/seeds'

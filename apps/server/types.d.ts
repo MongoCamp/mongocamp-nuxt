@@ -1,4 +1,4 @@
-import type { MongocampHooks } from '@sfxcode/mongocamp-server-core'
+import type { MongocampHooks } from '@mongocamp/server-core'
 
 // the hooks of the core for the Nitro plugins of this app
 declare module 'nitro/types' {

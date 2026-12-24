@@ -32,7 +32,7 @@ An invalid expression answers `400`. A stored job whose expression croner does n
 A handler is a function that receives the run:
 
 ```ts
-import type { JobHandler } from '@sfxcode/mongocamp-server-core'
+import type { JobHandler } from '@mongocamp/server-core'
 
 const report: JobHandler = async ({ config, startedAt, manual }) => {
   await sendReport(startedAt)

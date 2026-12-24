@@ -3,7 +3,7 @@ import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-ho
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
 import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace-base'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { tracing } from '@sfxcode/mongocamp-server-core'
+import { tracing } from '@mongocamp/server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { isInProcess, request } from './setup/target'

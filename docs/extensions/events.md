@@ -11,7 +11,7 @@ A Nitro plugin of the application (Nuxt with the embedded server, or the standal
 
 ```ts
 // server/plugins/audit.ts
-import type { MongocampServer } from '@sfxcode/mongocamp-server-core'
+import type { MongocampServer } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {
@@ -37,7 +37,7 @@ Register the hooks when the plugin runs (at startup), as above. The server check
 With your own host, without Nitro:
 
 ```ts
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
 
 const server = await createMongocampServer({
   on: { 'server:started': () => console.log('ready') }, // listeners that must see the start
@@ -59,7 +59,7 @@ Since 2.3 the document writes have before-hooks. Unlike events they run **before
 
 ```ts
 // server/plugins/orders.ts
-import { MongocampError } from '@sfxcode/mongocamp-server-core'
+import { MongocampError } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {
@@ -144,7 +144,7 @@ Every event has `id`, `eventDate` and `name`. Events caused by a user carry `use
 
 A listener can be limited to collections: `server.events.on('document:update', listener, { collections: name => name === 'orders' })` — then old values are read for these collections only.
 
-The types are exported as `MongocampEvents`, `MongocampEvent<'document:update'>`, `WriteInterceptorPayloads` (the before-hooks) and `MongocampHooks` (the Nitro hooks) from `@sfxcode/mongocamp-server-core`.
+The types are exported as `MongocampEvents`, `MongocampEvent<'document:update'>`, `WriteInterceptorPayloads` (the before-hooks) and `MongocampHooks` (the Nitro hooks) from `@mongocamp/server-core`.
 
 ## Scope
 

@@ -1,4 +1,4 @@
-import type { FetchOptions, RequestLog } from '@sfxcode/mongocamp-server-core'
+import type { FetchOptions, RequestLog } from '@mongocamp/server-core'
 import { defineHandler } from 'nitro'
 import { useRuntimeConfig } from 'nitro/runtime-config'
 import type { EmbeddedServerConfig } from './core'

@@ -31,7 +31,7 @@ For direct database access in a route, use `(await useMongocampCore()).context.d
 Answer your own paths first and give every other request to `server.fetch`:
 
 ```ts
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
 
 const mongocamp = await createMongocampServer()
 

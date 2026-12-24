@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { metrics, requestLogging } from '@sfxcode/mongocamp-server-core'
+import { metrics, requestLogging } from '@mongocamp/server-core'
 import { call, documentsPath } from './setup/http'
 import { adminCredentials, seedUsersAndRoles } from './setup/seed'
 import type { ExtraServer } from './setup/target'

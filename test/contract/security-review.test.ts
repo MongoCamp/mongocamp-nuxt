@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { buckets, collections, defineMongocampBucket, defineMongocampCollection } from '@sfxcode/mongocamp-server-core'
+import { buckets, collections, defineMongocampBucket, defineMongocampCollection } from '@mongocamp/server-core'
 import type { StaticServer } from './setup/static-server'
 import { startStaticServer } from './setup/static-server'
 import { request, isInProcess } from './setup/target'

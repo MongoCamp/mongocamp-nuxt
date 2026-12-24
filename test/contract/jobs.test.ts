@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { EventName, MongocampEvent } from '@sfxcode/mongocamp-server-core'
+import type { EventName, MongocampEvent } from '@mongocamp/server-core'
 import { call, documentsPath } from './setup/http'
 import { adminCredentials, CountingTestJob } from './setup/seed'
 import { apis, bearer, isInProcess, loginToken, request, startExtraServer, target, withDatabase } from './setup/target'

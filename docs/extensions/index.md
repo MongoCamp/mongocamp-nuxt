@@ -4,7 +4,7 @@ Extensions are **Nitro 3 plugins**: a `definePlugin` file in `server/plugins/` t
 
 ```ts
 // server/plugins/mongocamp.ts
-import { metrics } from '@sfxcode/mongocamp-server-core'
+import { metrics } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 export default definePlugin((nitroApp) => {

@@ -1,4 +1,4 @@
-import { ConfigKeys, metrics, requestLogging } from '@sfxcode/mongocamp-server-core'
+import { ConfigKeys, metrics, requestLogging } from '@mongocamp/server-core'
 import { definePlugin } from 'nitro'
 
 /**

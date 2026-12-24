@@ -1,5 +1,5 @@
 {
-  "name": "@sfxcode/mongocamp-server-core",
+  "name": "@mongocamp/server-core",
   "version": "4.0.0",
   "license": "MIT",
   "type": "module",

@@ -1,9 +1,9 @@
 # Server Overview
 
-`@sfxcode/mongocamp-server-core` is the MongoCamp REST API as a single web-standard handler:
+`@mongocamp/server-core` is the MongoCamp REST API as a single web-standard handler:
 
 ```ts
-import { createMongocampServer } from '@sfxcode/mongocamp-server-core'
+import { createMongocampServer } from '@mongocamp/server-core'
 
 const server = await createMongocampServer({
   connectionUri: 'mongodb://localhost:27017', // or the CONNECTION_* settings

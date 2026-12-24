@@ -8,7 +8,7 @@ function fakeServer() {
 
 async function load(created = fakeServer()) {
   vi.resetModules()
-  vi.doMock('@sfxcode/mongocamp-server-core', () => ({
+  vi.doMock('@mongocamp/server-core', () => ({
     createMongocampServer: async () => created,
     connectHooks: async () => {},
   }))
