@@ -6,7 +6,7 @@ This repository has three parts:
 
 | Package | What it is |
 | --- | --- |
-| [`@sfxcode/nuxt-mongocamp-server`](https://www.npmjs.com/package/@sfxcode/nuxt-mongocamp-server) | The **Nuxt module**: a generated OpenAPI client, composables for session auth and server-side API key auth, and optionally the embedded server. |
+| [`@mongocamp/nuxt`](https://www.npmjs.com/package/@mongocamp/nuxt) | The **Nuxt module**: a generated OpenAPI client, composables for session auth and server-side API key auth, and optionally the embedded server. |
 | [`@sfxcode/mongocamp-server-core`](https://www.npmjs.com/package/@sfxcode/mongocamp-server-core) | The **server core**: the whole API as one web-standard `fetch(Request): Promise<Response>` handler. It is not tied to a framework. |
 | `apps/server` (`mongocamp-nitro-server`) | The **standalone server**: the core on Nitro 3, configured by environment variables, shipped as a Docker image. |
 

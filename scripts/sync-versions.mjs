@@ -1,4 +1,4 @@
-// Copies the version of the main package (@sfxcode/nuxt-mongocamp-server) to the workspace packages that are released with it.
+// Copies the version of the main package (@mongocamp/nuxt) to the workspace packages that are released with it.
 // `--commit` also writes the release commit and tag of changelogen (run with `changelogen --release --no-commit --no-tag` before).
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'

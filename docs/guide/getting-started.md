@@ -7,15 +7,15 @@ Add the module and `nitro` to your Nuxt 4.7 application. Declaring `nitro` makes
 ::: code-group
 
 ```bash [pnpm]
-pnpm add @sfxcode/nuxt-mongocamp-server nitro
+pnpm add @mongocamp/nuxt nitro
 ```
 
 ```bash [npm]
-npm install @sfxcode/nuxt-mongocamp-server nitro
+npm install @mongocamp/nuxt nitro
 ```
 
 ```bash [yarn]
-yarn add @sfxcode/nuxt-mongocamp-server nitro
+yarn add @mongocamp/nuxt nitro
 ```
 
 :::
@@ -42,7 +42,7 @@ docker run -d -p 27017:27017 mongo:7
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   mongocamp: {
     server: {
       enabled: true,
@@ -74,7 +74,7 @@ Start the standalone server (see [Standalone & Docker](/server/standalone)) and 
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   mongocamp: {
     url: process.env.MONGOCAMP_URL, // e.g. http://localhost:8080
     apiKey: process.env.MONGOCAMP_API_KEY, // optional, server side only

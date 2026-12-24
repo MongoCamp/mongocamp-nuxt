@@ -57,7 +57,7 @@ pnpm add evlog
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server', 'evlog/nuxt'],
+  modules: ['@mongocamp/nuxt', 'evlog/nuxt'],
   mongocamp: { server: { enabled: true } },
 })
 ```

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MongocampRequestError } from '@sfxcode/nuxt-mongocamp-server'
+import type { MongocampRequestError } from '@mongocamp/nuxt'
 
 // #region live
 // the orders of the user (owner), with the customer of each order (expand), updated when they change

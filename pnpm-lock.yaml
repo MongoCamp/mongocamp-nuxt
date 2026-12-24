@@ -312,7 +312,7 @@ importers:
 
   docs/tutorial/app:
     dependencies:
-      '@sfxcode/nuxt-mongocamp-server':
+      '@mongocamp/nuxt':
         specifier: workspace:*
         version: link:../../..
       mongodb:

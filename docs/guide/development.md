@@ -59,4 +59,4 @@ With the embedded server the playground makes sure that the user from `.env` exi
 
 ## Releases
 
-`pnpm release` lints, tests, bumps the version with changelogen, copies the version to the workspace packages and publishes `@sfxcode/mongocamp-server-core` and `@sfxcode/nuxt-mongocamp-server`.
+`pnpm release` lints, tests, bumps the version with changelogen, copies the version to the workspace packages and publishes `@sfxcode/mongocamp-server-core` and `@mongocamp/nuxt`.

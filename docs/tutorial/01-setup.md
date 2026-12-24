@@ -3,7 +3,7 @@
 Install the module, `nitro` (the module runs on Nitro 3), a schema library and `mongodb` (for `ObjectId` in schemas):
 
 ```bash
-pnpm add @sfxcode/nuxt-mongocamp-server nitro zod mongodb
+pnpm add @mongocamp/nuxt nitro zod mongodb
 ```
 
 Switch the embedded server on. The API then runs inside your app under `/api/mongocamp-server`, and every composable uses it:

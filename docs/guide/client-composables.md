@@ -23,10 +23,10 @@ With the embedded server the URL is relative (`/api/mongocamp-server`). During S
 
 ### The client outside the composables
 
-`@sfxcode/nuxt-mongocamp-server/client` (2.6) exports the generated client with two helpers, for a proxy, a script or another module:
+`@mongocamp/nuxt/client` (2.6) exports the generated client with two helpers, for a proxy, a script or another module:
 
 ```ts
-import { Configuration, createMongocampApis } from '@sfxcode/nuxt-mongocamp-server/client'
+import { Configuration, createMongocampApis } from '@mongocamp/nuxt/client'
 
 const { documentApi, fileApi } = createMongocampApis(
   new Configuration({ basePath: 'https://data.example.com', accessToken: token }),
@@ -122,7 +122,7 @@ await load()
 A failed request throws a `MongocampRequestError`: an `Error` with `status`, `message`, `additionalInfo`, `code` and, for a document that is not valid, `issues` (one per field, for forms). Since 3.0 it is a class (also a `ResponseError` of the generated client), and every client call throws it, the `useMongocampApi*` wrappers and `paginated()` too; `isMongocampError(e)` narrows:
 
 ```ts
-import type { MongocampRequestError } from '@sfxcode/nuxt-mongocamp-server'
+import type { MongocampRequestError } from '@mongocamp/nuxt'
 
 try {
   await orders.insert({ customer: '', createdAt: new Date() })
@@ -272,7 +272,7 @@ Roles: `listRoles`, `getRole`, `addRole`, `updateRole`, `deleteRole`.
 The generated client rejects with a `ResponseError` for every status ≥ 400. Since 3.0 the clients of the module and of `createMongocampApis` reject with a `MongocampRequestError`, a subclass with the answer already read (`status`, `message`, `code`, `issues`, `isConflict`, `current`), so this code keeps working and new code can use one type. The server describes the error in headers and body:
 
 ```ts
-import { ResponseError } from '@sfxcode/nuxt-mongocamp-server/api'
+import { ResponseError } from '@mongocamp/nuxt/api'
 
 try {
   await documentApi.getDocument({ collectionName: 'books', documentId: 'missing' })

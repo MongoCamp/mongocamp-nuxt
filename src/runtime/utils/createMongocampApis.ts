@@ -49,7 +49,7 @@ const sharedLists = new WeakMap<object, { list: Middleware[], builtIn: number }>
 
 /**
  * The 11 API classes of the generated client on one configuration (base path, credentials, middleware, fetch); public since 2.6.0
- * (`@sfxcode/nuxt-mongocamp-server/client`). 3.1.0: the APIs share one middleware list again (as in 2.x), so middleware added with
+ * (`@mongocamp/nuxt/client`). 3.1.0: the APIs share one middleware list again (as in 2.x), so middleware added with
  * `addMongocampMiddleware` (or the `middleware` option) applies to every API, not only to one.
  */
 export function createMongocampApis(configuration: Configuration, options: MongocampApisOptions = {}): MongocampApis {

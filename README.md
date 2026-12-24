@@ -18,7 +18,7 @@ The module works in two modes:
 The module runs on **Nitro 3 / h3 2**. Nuxt 4.7 builds with Nitro 3 (`@nuxt/nitro-v3-server`) when the application declares `nitro`:
 
 ```bash
-pnpm add @sfxcode/nuxt-mongocamp-server nitro
+pnpm add @mongocamp/nuxt nitro
 ```
 
 In external mode, this module is a client for a MongoCamp server: the [standalone server](#standalone-server) of this repository or another application that embeds it. It provides authentication, user/role management, and collection, document, index and file APIs. The OpenAPI client in this module is generated from the server's OpenAPI spec (`openapi/docs.yaml`), so module and server should have the same version.
@@ -34,7 +34,7 @@ In external mode, this module is a client for a MongoCamp server: the [standalon
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   mongocamp: {
     server: {
       enabled: true,
@@ -168,7 +168,7 @@ The spec is served at `/docs/docs.yaml` (`DOCS_OPENAPI`, default on) and an API 
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   mongocamp: {
     url: process.env.MONGOCAMP_URL,
     apiKey: process.env.MONGOCAMP_API_KEY, // optional, used by server composables

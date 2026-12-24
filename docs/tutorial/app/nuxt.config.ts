@@ -1,6 +1,6 @@
 // #region setup
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   compatibilityDate: '2026-11-01',
   mongocamp: {
     server: {

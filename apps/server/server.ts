@@ -2,7 +2,7 @@ import { connectHooks, createMongocampServer } from '@sfxcode/mongocamp-server-c
 import type { MongocampLogger, MongocampServer, RequestLog } from '@sfxcode/mongocamp-server-core'
 import { log } from 'evlog'
 import { useNitroApp } from 'nitro/app'
-// the version of the main package (@sfxcode/nuxt-mongocamp-server), bundled at build time; the embedded server reports the same
+// the version of the main package (@mongocamp/nuxt), bundled at build time; the embedded server reports the same
 import mainPackage from '../../package.json' with { type: 'json' }
 
 /**

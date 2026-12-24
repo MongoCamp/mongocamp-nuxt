@@ -4,7 +4,7 @@ All options live under the key `mongocamp` in `nuxt.config.ts`.
 
 ```ts
 export default defineNuxtConfig({
-  modules: ['@sfxcode/nuxt-mongocamp-server'],
+  modules: ['@mongocamp/nuxt'],
   mongocamp: {
     url: '',
     apiKey: '',

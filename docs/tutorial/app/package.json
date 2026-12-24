@@ -7,7 +7,7 @@
     "build": "nuxi build"
   },
   "dependencies": {
-    "@sfxcode/nuxt-mongocamp-server": "workspace:*",
+    "@mongocamp/nuxt": "workspace:*",
     "mongodb": "8.0.0",
     "nitro": "3.0.26122300",
     "nuxt": "^4.7.1",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MongocampRequestError } from '@sfxcode/nuxt-mongocamp-server'
+import type { MongocampRequestError } from '@mongocamp/nuxt'
 
 // #region list
 // typed by server/mongocamp/customers.ts: name, email, _id as ObjectId, createdAt as Date
