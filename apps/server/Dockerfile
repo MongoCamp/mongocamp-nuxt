@@ -2,7 +2,7 @@
 #   docker build -f apps/server/Dockerfile -t mongocamp-nitro-server .
 # The env variables are the ones of the Scala image (CONNECTION_*, AUTH_*, SERVER_PORT, ...).
 
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /workspace
 RUN corepack enable
 COPY . .
