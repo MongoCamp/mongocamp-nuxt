@@ -2,6 +2,19 @@
 
 What each release added, with links to the documentation. Fixes and internal changes are in the [changelog](https://github.com/MongoCamp/mongocamp-nuxt/blob/main/CHANGELOG.md). New features are opt-in, and an application that changes nothing keeps its behaviour; 3.0 also changes a few defaults, each with a way back — see the [migration guide](/migration/to-3.0).
 
+## 4.0.5 — races and backups
+
+**Backups** ([configuration](/server/configuration))
+- A failed backup removes its own files and no longer runs the retention. `BACKUP_RETENTION` counts complete backups only; incomplete ones are removed after 24 hours instead of pushing good backups out.
+- A restore with `replace` builds each collection in a temporary one and swaps it in when it is complete: a corrupt backup leaves the existing collection untouched.
+
+**Client** ([client composables](/guide/client-composables), [tooling](/guide/tooling))
+- A token refresh that answers after a logout or a new login no longer restores or replaces the session; a late `401` no longer logs out a newer session.
+- After a `401`, or `logout()` without a token, the module revokes the refresh cookie of the session (`AUTH_SESSIONS`).
+- `useMongocampLive`: `stop()` then `start()` leaves one stream, and a list can be started again after a `401` or `403` of the stream.
+- `fileLink` and `bucket.link()` work during server-side rendering; `useMongocampBatch` throws a `MongocampRequestError`.
+- `@mongocamp/client`: the token of `login()` wins over a `token` function. `watch()` calls `onClose` when the server ends the stream (without it, `onError`), reports events that are no JSON and closes the connection when an event cannot be handled.
+
 ## 4.0.3 — security fixes
 
 A review of the server closed these gaps; update soon. The changes that refuse requests that 4.0.2 answered:
