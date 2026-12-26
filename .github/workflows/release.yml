@@ -33,13 +33,13 @@ jobs:
       id-token: write # npm trusted publishing / provenance
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the changelog of the release needs the history and the tags
           # nothing below pushes: the tag check only reads the fetched refs, the GitHub release uses GITHUB_TOKEN from env
           persist-credentials: false
       - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: "pnpm"
