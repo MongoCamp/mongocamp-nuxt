@@ -89,7 +89,7 @@
     "@nuxt/module-builder": "^1.0.4",
     "@nuxt/schema": "^4.7.1",
     "@nuxt/test-utils": "^4.5.0",
-    "@openapitools/openapi-generator-cli": "^2.44.1",
+    "@openapitools/openapi-generator-cli": "^2.45.0",
     "@types/node": "^26.6.12",
     "@unocss/nuxt": "^66.14.0",
     "@vitest/coverage-v8": "5.1.2",
