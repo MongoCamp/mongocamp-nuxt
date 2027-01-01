@@ -91,7 +91,7 @@
     "@nuxt/test-utils": "^4.5.0",
     "@openapitools/openapi-generator-cli": "^2.44.1",
     "@types/node": "^26.6.12",
-    "@unocss/nuxt": "^66.14.0",
+    "@unocss/nuxt": "^66.15.0",
     "@vitest/coverage-v8": "5.1.2",
     "changelogen": "^0.6.2",
     "eslint": "^10.17.0",
