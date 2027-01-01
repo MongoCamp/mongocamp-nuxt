@@ -104,7 +104,7 @@
     "srvx": "^1.0.11",
     "typescript": "6.0.3",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.4",
+    "vue-tsc": "^3.4.5",
     "zod": "^4.6.7"
   },
   "packageManager": "pnpm@12.30.1",
